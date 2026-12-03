@@ -374,3 +374,23 @@ export function validateNetwork (network) {
     throw networkError(network)
   }
 }
+
+/**
+ * Throws if the given network is not a testnet. For `testnet` next to a network
+ * name: answering `ethereum` plus `testnet` with mainnet data would pass it off
+ * as Sepolia's.
+ *
+ * @param {string} network - Network name to validate.
+ * @returns {void}
+ * @throws {WdkCliError} NETWORK_NOT_SUPPORTED when the network is unknown or disabled.
+ * @throws {WdkCliError} INVALID_ARGUMENT when the network is not a testnet.
+ */
+export function validateTestnet (network) {
+  validateNetwork(network)
+  if (isTestnet(network)) return
+  throw new WdkCliError(
+    `'${network}' is not a testnet.`,
+    ErrorCode.INVALID_ARGUMENT,
+    `Use one of: ${getAllNetworkNames().filter(isTestnet).join(', ')}`
+  )
+}

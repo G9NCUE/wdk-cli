@@ -16,6 +16,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { APP_VERSION } from '../config/constants.js'
+import { validateTestnet } from '../config/networks.js'
 import { WdkCliError, ErrorCode } from '../errors/index.js'
 import { listNetworks } from '../actions/networks.js'
 import { getBalance, getAllBalances } from '../actions/balance.js'
@@ -139,13 +140,14 @@ export async function startMcpServer () {
           .boolean()
           .optional()
           .default(false)
-          .describe('Include testnet addresses when getting all'),
+          .describe('Get testnet addresses instead of mainnet ones, when network is omitted'),
         wallet: z.string().optional().describe('Wallet name (uses default wallet if omitted)')
       }
     },
     async ({ network, index, testnet, wallet }) => {
       try {
         if (network) {
+          if (testnet) validateTestnet(network)
           const result = await getAddress({ network, index, wallet })
           return jsonResult(result)
         }
@@ -173,13 +175,14 @@ export async function startMcpServer () {
           .boolean()
           .optional()
           .default(false)
-          .describe('Include testnets when getting all'),
+          .describe('Get testnet balances instead of mainnet ones, when network is omitted'),
         wallet: z.string().optional().describe('Wallet name (uses default wallet if omitted)')
       }
     },
     async ({ network, token, index, testnet, wallet }) => {
       try {
         if (network) {
+          if (testnet) validateTestnet(network)
           let tokenArg
           if (token) {
             const resolved = resolveTokenIdentifier(network, token)
