@@ -29,6 +29,7 @@ import { createRampUrl } from '../actions/ramp.js'
 import { listTokens, getToken } from '../actions/token.js'
 import { listMethods, listAllMethods, callMethod } from '../actions/method.js'
 import { resolveTokenIdentifier, toBaseUnits } from '../services/token-service.js'
+import { requestUnlock } from './unlock-page.js'
 
 /** @typedef {{ content: { type: 'text', text: string }[], isError?: boolean }} ToolResult */
 
@@ -38,6 +39,9 @@ import { resolveTokenIdentifier, toBaseUnits } from '../services/token-service.j
  */
 function errorResult (error) {
   if (error instanceof WdkCliError) {
+    const suggestion = error.code === ErrorCode.WALLET_NOT_UNLOCKED
+      ? 'Call unlock_wallet to ask the user to unlock it.'
+      : error.suggestion
     return {
       content: [
         {
@@ -45,7 +49,7 @@ function errorResult (error) {
           text: JSON.stringify({
             error: error.message,
             code: error.code,
-            ...(error.suggestion ? { suggestion: error.suggestion } : {})
+            ...(suggestion ? { suggestion } : {})
           })
         }
       ],
@@ -119,6 +123,24 @@ export async function startMcpServer () {
     async ({ network, token }) => {
       try {
         return jsonResult(getToken({ network, token }))
+      } catch (e) {
+        return errorResult(e)
+      }
+    }
+  )
+
+  server.registerTool(
+    'unlock_wallet',
+    {
+      description:
+        'Ask the user to unlock a wallet. Opens a page in their browser where they type the passphrase and choose how long the wallet stays unlocked. NEVER ask for the passphrase in the conversation.',
+      inputSchema: {
+        wallet: z.string().optional().describe('Wallet name (uses default wallet if omitted)')
+      }
+    },
+    async ({ wallet }) => {
+      try {
+        return jsonResult(await requestUnlock(wallet))
       } catch (e) {
         return errorResult(e)
       }
