@@ -64,6 +64,10 @@ describe('convertToUsd', () => {
     expect(usd).toBe(1.23)
   })
 
+  it.each([undefined, '0xd077A400968890Eacc75cdc901F0356c943e4fDb'])('does not price testnet funds (token: %s)', async (token) => {
+    await expect(convertToUsd('sepolia', 1_000_000n, token)).rejects.toThrow('sepolia is a testnet')
+  })
+
   it('rejects a token the registry does not know', async () => {
     await expect(
       convertToUsd('ethereum', 1n, '0x0000000000000000000000000000000000000001')
@@ -146,6 +150,17 @@ describe('convertManyNativeToUsd', () => {
     expect(usd.get('bitcoin')).toBe(100000)
     expect(usd.get('ethereum')).toBe(2000)
     expect(usd.get('tron')).toBe(0.3)
+  })
+
+  it('leaves out testnets', async () => {
+    getMultiLastPriceData.mockResolvedValue([{ lastPrice: 2000 }])
+
+    const usd = await convertManyNativeToUsd([
+      { network: 'sepolia', amount: 1_000_000_000_000_000_000n },
+      { network: 'ethereum', amount: 1_000_000_000_000_000_000n }
+    ])
+
+    expect([...usd]).toEqual([['ethereum', 2000]])
   })
 
   it('leaves out a network the feed does not price', async () => {

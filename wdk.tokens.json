@@ -34,8 +34,7 @@
       "testnet": true,
       "metadata": {
         "slugs": {
-          "moonpay": "btc",
-          "bitfinex": "BTC"
+          "moonpay": "btc"
         }
       }
     },
@@ -135,8 +134,7 @@
       "testnet": true,
       "metadata": {
         "slugs": {
-          "indexer": "usdt",
-          "bitfinex": "UST"
+          "indexer": "usdt"
         }
       }
     },
@@ -542,8 +540,7 @@
       "testnet": true,
       "metadata": {
         "slugs": {
-          "indexer": "usdt",
-          "bitfinex": "UST"
+          "indexer": "usdt"
         }
       }
     },

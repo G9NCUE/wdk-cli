@@ -47,6 +47,12 @@ describe('formatters', () => {
 
     it('caps the fraction at 8 digits', () => {
       expect(formatAmount(1234567890123456789n, 18, 'ETH')).toBe('1.23456789 ETH')
+      expect(formatAmount(1000000000000000001n, 18, 'ETH')).toBe('1.00000000 ETH')
+      expect(formatAmount(123456789012345678n, 18, 'ETH')).toBe('0.12345678 ETH')
+    })
+
+    it('never shows a non-zero amount as zero', () => {
+      expect(formatAmount(7051294n, 18, 'ETH')).toBe('0.000000000007051294 ETH')
     })
   })
 

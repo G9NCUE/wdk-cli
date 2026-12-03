@@ -142,13 +142,13 @@ export function registerSendCommand (program) {
           console.log(JSON.stringify(result))
         } else {
           console.log()
-          console.log(`  Network: ${formatNetworkLabel(result.network)}`)
-          console.log(`  TX Hash: ${chalk.cyan(result.txHash)}`)
-          console.log(`  From:    ${formatAddress(result.from)}`)
-          console.log(`  To:      ${formatAddress(result.to)}`)
-          console.log(`  Amount:  ${result.amountFormatted}`)
-          if (result.feeFormatted) {
-            console.log(`  Fee:     ${result.feeFormatted}`)
+          console.log(`  Network:  ${formatNetworkLabel(result.network)}`)
+          console.log(`  TX Hash:  ${chalk.cyan(result.txHash)}`)
+          console.log(`  From:     ${formatAddress(result.from)}`)
+          console.log(`  To:       ${formatAddress(result.to)}`)
+          console.log(`  Amount:   ${result.amountFormatted}`)
+          if (result.estimatedFeeFormatted) {
+            console.log(`  Est. Fee: ${result.estimatedFeeFormatted}`)
           }
           console.log()
         }

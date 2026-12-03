@@ -53,8 +53,8 @@ import { WdkCliError, ErrorCode } from '../errors/index.js'
  * @property {string} to - Recipient address.
  * @property {string} amount - Amount sent in base units.
  * @property {string} amountFormatted - Human-readable formatted amount with symbol.
- * @property {string} [fee] - Actual fee paid in base units.
- * @property {string} [feeFormatted] - Human-readable formatted fee with native symbol.
+ * @property {string} [estimatedFee] - Fee quoted just before broadcast, in base units. The fee paid is in the receipt.
+ * @property {string} [estimatedFeeFormatted] - Human-readable formatted estimated fee.
  */
 
 /**
@@ -168,8 +168,8 @@ export async function executeSend (input) {
     to: sendData.to,
     amount: input.amount,
     amountFormatted,
-    fee: sendData.fee,
-    feeFormatted: sendData.fee
+    estimatedFee: sendData.fee,
+    estimatedFeeFormatted: sendData.fee
       ? formatAmount(BigInt(sendData.fee), networkConfig.decimals, networkConfig.nativeSymbol)
       : undefined
   }

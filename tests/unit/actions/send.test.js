@@ -16,15 +16,16 @@ import { jest } from '@jest/globals'
 
 const requireUnlocked = jest.fn()
 const estimateFee = jest.fn()
+const send = jest.fn()
 const convertToUsd = jest.fn()
 
 jest.unstable_mockModule('../../../src/daemon/client.js', () => ({
-  daemonClient: { requireUnlocked, estimateFee }
+  daemonClient: { requireUnlocked, estimateFee, send }
 }))
 
 jest.unstable_mockModule('../../../src/services/price-service.js', () => ({ convertToUsd }))
 
-const { previewSend } = await import('../../../src/actions/send.js')
+const { previewSend, executeSend } = await import('../../../src/actions/send.js')
 
 const FROM = '0x1111111111111111111111111111111111111111'
 const TO = '0x2222222222222222222222222222222222222222'
@@ -111,5 +112,24 @@ describe('previewSend', () => {
       previewSend({ network: 'ethereum', index: 0, to: 'not-an-address', amount: ONE_ETH })
     ).rejects.toThrow("Invalid recipient address for 'ethereum' (INVALID_FORMAT).")
     expect(estimateFee).not.toHaveBeenCalled()
+  })
+})
+
+describe('executeSend', () => {
+  it('reports the quoted fee as an estimate, not as the fee paid', async () => {
+    send.mockResolvedValue({ txHash: '0xabc', from: FROM, to: TO, fee: '21000000000000' })
+
+    const result = await executeSend({ network: 'ethereum', index: 0, to: TO, amount: ONE_ETH })
+
+    expect(result).toEqual({
+      network: 'ethereum',
+      txHash: '0xabc',
+      from: FROM,
+      to: TO,
+      amount: ONE_ETH,
+      amountFormatted: '1 ETH',
+      estimatedFee: '21000000000000',
+      estimatedFeeFormatted: '0.000021 ETH'
+    })
   })
 })
