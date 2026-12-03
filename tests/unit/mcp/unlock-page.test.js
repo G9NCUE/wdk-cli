@@ -156,23 +156,6 @@ describe('requestUnlock', () => {
     expect(daemonClient.unlockWallet).not.toHaveBeenCalled()
   })
 
-  it('locks the wallet again when the user cancels while it is being unlocked', async () => {
-    let finishUnlock
-    daemonClient.unlockWallet.mockReturnValue(new Promise((resolve) => { finishUnlock = resolve }))
-    const result = ask()
-    const url = await opened
-
-    const submitted = visit(url, { passphrase: 'p', minutes: '240' })
-    while (!daemonClient.unlockWallet.mock.calls.length) await new Promise(setImmediate)
-    await visit(url, { action: 'cancel' })
-    expect(daemonClient.lockWallet).not.toHaveBeenCalled()
-    finishUnlock()
-
-    expect((await submitted).body).toContain('Wallet not unlocked')
-    expect(daemonClient.lockWallet).toHaveBeenCalledWith('main')
-    await expect(result).rejects.toMatchObject({ code: ErrorCode.USER_DECLINED })
-  })
-
   it('starts the daemon once when Unlock is pressed twice', async () => {
     let started
     daemonClient.ensureRunning.mockReturnValue(new Promise((resolve) => { started = resolve }))
@@ -180,7 +163,8 @@ describe('requestUnlock', () => {
     const url = await opened
 
     const clicks = [visit(url, { passphrase: 'p', minutes: '5' }), visit(url, { passphrase: 'p', minutes: '5' })]
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    // Answered after both submissions, which are waiting for the daemon by now.
+    await visit(url)
     started()
 
     for (const page of await Promise.all(clicks)) expect(page.body).toContain('Wallet unlocked')
@@ -231,34 +215,73 @@ describe('requestUnlock', () => {
     ask('main')
     const mainUrl = await opened
     const savings = ask('savings')
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    while (spawn.mock.calls.length < 2) await new Promise(setImmediate)
     const savingsUrl = spawn.mock.calls[1][1].at(-1)
 
     await visit(savingsUrl, { passphrase: 'p', minutes: '5' })
 
     await expect(savings).resolves.toMatchObject({ wallet: 'savings', unlocked: true })
+    expect(daemonClient.requireUnlocked).toHaveBeenCalledWith('savings')
+    expect(daemonClient.unlockWallet).toHaveBeenCalledWith('savings', 'p', 5)
     expect((await visit(mainUrl)).body).toContain('Unlock <strong>main</strong>?')
   })
 
   describe('when the user takes longer than one call waits', () => {
-    const WAITING = {
-      wallet: 'main',
-      unlocked: false,
-      message: 'The user has not answered yet. Ask them to finish on the page in their browser, then call unlock_wallet again. If they closed the page, they can run in a terminal: wdk wallet unlock --name main'
-    }
-
+    /** @type {ReturnType<typeof requestUnlock>} */
+    let first
     /** @type {string} */
     let url
 
     beforeEach(async () => {
       jest.useFakeTimers()
-      const first = ask()
+      first = ask()
       url = await opened
       await jest.advanceTimersByTimeAsync(45_000)
-      await expect(first).resolves.toEqual(WAITING)
+      await first
     })
 
-    it('picks up the same page on the next call', async () => {
+    // A new page opens within the time of a round trip to the old one, dead or not.
+    const letPageOpen = () => visit(url).catch(() => {})
+
+    /**
+     * Submits the passphrase, lets something happen while the daemon is still
+     * unlocking, then lets the daemon finish.
+     *
+     * @param {() => Promise<unknown>} meanwhile - What happens in between.
+     * @returns {Promise<string>} The page the submission ends on.
+     */
+    async function unlockWhile (meanwhile) {
+      let finishUnlock
+      daemonClient.unlockWallet.mockReturnValue(new Promise((resolve) => { finishUnlock = resolve }))
+      ask()
+      const submitted = visit(url, { passphrase: 'p', minutes: '240' })
+      while (!daemonClient.unlockWallet.mock.calls.length) await visit(url)
+      await meanwhile()
+      finishUnlock()
+      return (await submitted).body
+    }
+
+    it('locks the wallet again when the user cancels while it is being unlocked', async () => {
+      const body = await unlockWhile(() => visit(url, { action: 'cancel' }))
+
+      expect(body).toContain('Wallet not unlocked')
+      expect(daemonClient.lockWallet).toHaveBeenCalledWith('main')
+    })
+
+    it('keeps the wallet unlocked when the page times out while it is being unlocked', async () => {
+      const body = await unlockWhile(() => jest.advanceTimersByTimeAsync(135_000))
+
+      expect(body).toContain('Wallet unlocked')
+      expect(daemonClient.lockWallet).not.toHaveBeenCalled()
+    })
+
+    it('says to call again, which picks up the same page', async () => {
+      await expect(first).resolves.toEqual({
+        wallet: 'main',
+        unlocked: false,
+        message: 'The user has not answered yet. Ask them to finish on the page in their browser, then call unlock_wallet again. If they closed the page, they can run in a terminal: wdk wallet unlock --name main'
+      })
+
       const second = ask()
       await visit(url, { passphrase: 'p', minutes: '15' })
 
@@ -268,22 +291,25 @@ describe('requestUnlock', () => {
 
     it('reports a refusal given between two calls, once', async () => {
       await visit(url, { action: 'cancel' })
+      await jest.advanceTimersByTimeAsync(179_999)
 
       await expect(requestUnlock()).rejects.toThrow("The user declined to unlock 'main'.")
-      expect(spawn).toHaveBeenCalledTimes(1)
 
       ask()
-      await jest.advanceTimersByTimeAsync(0)
-      await visit(url).catch(() => {})
+      await letPageOpen()
       expect(spawn).toHaveBeenCalledTimes(2)
     })
 
-    it('forgets a refusal nobody asked about', async () => {
+    it('keeps a page opened after a refusal was reported', async () => {
       await visit(url, { action: 'cancel' })
-      await jest.advanceTimersByTimeAsync(180_000)
+      await jest.advanceTimersByTimeAsync(60_000)
+      await requestUnlock().catch(() => {})
+      ask()
+      await letPageOpen()
+      await jest.advanceTimersByTimeAsync(120_000)
 
       ask()
-      await visit(url).catch(() => {})
+      await letPageOpen()
       expect(spawn).toHaveBeenCalledTimes(2)
     })
 
@@ -293,16 +319,48 @@ describe('requestUnlock', () => {
       await expect(requestUnlock()).resolves.toEqual({ wallet: 'main', unlocked: true })
 
       ask()
-      await visit(url).catch(() => {})
+      await letPageOpen()
+      expect(spawn).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps an open page when the wallet was unlocked another way', async () => {
+      daemonClient.requireUnlocked.mockResolvedValueOnce('main')
+      await requestUnlock()
+
+      ask()
+      await letPageOpen()
+      expect(spawn).toHaveBeenCalledTimes(1)
+    })
+
+    it('says so when the page closes during a call', async () => {
+      await jest.advanceTimersByTimeAsync(100_000)
+      const last = ask()
+      await jest.advanceTimersByTimeAsync(35_000)
+
+      await expect(last).resolves.toEqual({
+        wallet: 'main',
+        unlocked: false,
+        message: 'The user did not answer in time, so the page has closed. If they still want to unlock the wallet, call unlock_wallet again to open a new one.'
+      })
+    })
+
+    it('forgets a refusal nobody asked about', async () => {
+      await visit(url, { action: 'cancel' })
+      await jest.advanceTimersByTimeAsync(180_000)
+
+      ask()
+      await letPageOpen()
       expect(spawn).toHaveBeenCalledTimes(2)
     })
 
     it('closes the page after three minutes and opens a new one on the next call', async () => {
-      await jest.advanceTimersByTimeAsync(135_000)
+      await jest.advanceTimersByTimeAsync(134_999)
+      expect((await visit(url)).status).toBe(200)
+      await jest.advanceTimersByTimeAsync(1)
       await expect(visit(url)).rejects.toMatchObject({ code: 'ECONNREFUSED' })
 
       ask()
-      await visit(url).catch(() => {})
+      await letPageOpen()
       expect(spawn).toHaveBeenCalledTimes(2)
     })
   })

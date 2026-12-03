@@ -45,12 +45,19 @@ const BROWSER_COMMANDS = {
  */
 
 /**
- * The pages shown to the user, by wallet name. One the user declined, or that
- * failed, is kept until a call reports it, for at most `PAGE_TIMEOUT_MS`.
+ * The pages open in the user's browser, by wallet name.
  *
  * @type {Map<string, Promise<number | undefined>>}
  */
 const pages = new Map()
+
+/**
+ * Why a page ended without unlocking the wallet, by wallet name, when no call
+ * was waiting to hear it. Kept for the next call, for at most `PAGE_TIMEOUT_MS`.
+ *
+ * @type {Map<string, Error>}
+ */
+const unreported = new Map()
 
 /** @type {Promise<void> | undefined} */
 let daemonStart
@@ -71,7 +78,7 @@ export async function requestUnlock (wallet) {
   const name = wallet || configService.getDefaultWallet()
   try {
     await daemonClient.requireUnlocked(name)
-    pages.delete(name)
+    unreported.delete(name)
     return { wallet: name, unlocked: true }
   } catch (error) {
     if (error.code !== ErrorCode.WALLET_NOT_UNLOCKED) throw error
@@ -79,22 +86,31 @@ export async function requestUnlock (wallet) {
 
   let page = pages.get(name)
   if (!page) {
-    page = servePage(name)
+    const error = unreported.get(name)
+    if (error) {
+      unreported.delete(name)
+      throw error
+    }
+    page = servePage(name).finally(() => pages.delete(name))
     pages.set(name, page)
-    const forget = () => { if (pages.get(name) === page) pages.delete(name) }
-    page.then(forget, () => setTimeout(forget, PAGE_TIMEOUT_MS).unref())
+    page.catch((error) => {
+      unreported.set(name, error)
+      setTimeout(() => unreported.delete(name), PAGE_TIMEOUT_MS).unref()
+    })
   }
 
   const waited = new Promise((resolve) => { setTimeout(resolve, CALL_WAIT_MS).unref() })
   const minutes = await Promise.race([page, waited]).catch((error) => {
-    pages.delete(name)
+    unreported.delete(name)
     throw error
   })
   if (minutes) return { wallet: name, unlocked: true, minutes }
   return {
     wallet: name,
     unlocked: false,
-    message: `The user has not answered yet. Ask them to finish on the page in their browser, then call unlock_wallet again. If they closed the page, they can run in a terminal: wdk wallet unlock --name ${name}`
+    message: pages.has(name)
+      ? `The user has not answered yet. Ask them to finish on the page in their browser, then call unlock_wallet again. If they closed the page, they can run in a terminal: wdk wallet unlock --name ${name}`
+      : 'The user did not answer in time, so the page has closed. If they still want to unlock the wallet, call unlock_wallet again to open a new one.'
   }
 }
 
@@ -108,7 +124,7 @@ function servePage (wallet) {
   const path = `/${randomBytes(32).toString('base64url')}`
   const server = createServer()
   let origin
-  let ended = false
+  let cancelled = false
 
   /** @type {Promise<number | undefined>} */
   const answer = new Promise((resolve, reject) => {
@@ -125,7 +141,7 @@ function servePage (wallet) {
 
         const form = new URLSearchParams(await text(req))
         if (form.get('action') === 'cancel') {
-          ended = true
+          cancelled = true
           reply(res, 200, NOT_UNLOCKED)
           return reject(new WdkCliError(
             `The user declined to unlock '${wallet}'.`,
@@ -144,8 +160,8 @@ function servePage (wallet) {
           if (error.code !== ErrorCode.WRONG_PASSPHRASE) throw error
           return reply(res, 200, unlockForm(wallet, 'Incorrect passphrase. Try again.', minutes))
         }
-        // Cancelled or timed out while unlocking: nobody expects an open wallet now.
-        if (ended) {
+        // Cancelled while unlocking: the user does not expect an open wallet.
+        if (cancelled) {
           await daemonClient.lockWallet(wallet)
           return reply(res, 200, NOT_UNLOCKED)
         }
@@ -165,10 +181,7 @@ function servePage (wallet) {
         `Ask the user to run in a terminal: wdk wallet unlock --name ${wallet}`
       )))
     })
-    setTimeout(() => {
-      ended = true
-      resolve(undefined)
-    }, PAGE_TIMEOUT_MS).unref()
+    setTimeout(() => resolve(undefined), PAGE_TIMEOUT_MS).unref()
     // Nothing here may keep the process alive once the MCP client is gone.
     server.unref()
   })
