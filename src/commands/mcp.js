@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import chalk from 'chalk'
+import { MCP_SERVER_NAME } from '../config/constants.js'
 import { handleError } from '../errors/index.js'
 import { configureHelp } from '../ui/help.js'
 import {
@@ -46,6 +47,20 @@ function printMcpVerification (verified) {
 }
 
 /**
+ * Says what happened to an entry under the server's former name, if there was one.
+ *
+ * @param {SetupMcpResult} r - The setup outcome.
+ * @returns {void}
+ */
+function printFormerEntry (r) {
+  if (r.formerEntry === 'replaced') {
+    console.log(chalk.yellow('    Replaced the old wdk-wallet entry. Permission rules that name wdk-wallet, including ones that block a tool, no longer apply: update them to wdk-mcp.'))
+  } else if (r.formerEntry === 'left') {
+    console.log(chalk.yellow('    Could not remove the old wdk-wallet entry. Remove it yourself, or every tool will show up twice.'))
+  }
+}
+
+/**
  * Formats and prints the result of a setup attempt.
  *
  * @param {SetupMcpResult} r - The setup outcome.
@@ -54,8 +69,9 @@ function printMcpVerification (verified) {
 function printSetupResult (r) {
   console.log()
   if (r.status === 'already_configured') {
-    console.log(chalk.green(`  ✓ wdk-wallet is already configured in ${r.targetName}`))
+    console.log(chalk.green(`  ✓ ${MCP_SERVER_NAME} is already configured in ${r.targetName}`))
     if (r.configPath) console.log(chalk.dim(`    Config: ${r.configPath}`))
+    printFormerEntry(r)
     console.log(chalk.dim('    To reinstall: wdk mcp remove --ai-tool <name>, then re-run setup'))
     console.log()
     return
@@ -64,10 +80,11 @@ function printSetupResult (r) {
   printMcpVerification(r.mcpVerified === true)
 
   if (r.status === 'added') {
-    console.log(chalk.green(`  ✓ Added wdk-wallet to ${r.targetName}`))
+    console.log(chalk.green(`  ✓ Added ${MCP_SERVER_NAME} to ${r.targetName}`))
     if (r.configPath) console.log(chalk.dim(`    Config: ${r.configPath}`))
+    printFormerEntry(r)
   } else {
-    console.log(chalk.red(`  ✗ Failed to add wdk-wallet to ${r.targetName}`))
+    console.log(chalk.red(`  ✗ Failed to add ${MCP_SERVER_NAME} to ${r.targetName}`))
   }
 
   console.log()
@@ -85,14 +102,14 @@ function printRemoveResult (r) {
   console.log()
   switch (r.status) {
     case 'not_configured':
-      console.log(chalk.dim(`  wdk-wallet is not configured in ${r.targetName}`))
+      console.log(chalk.dim(`  ${MCP_SERVER_NAME} is not configured in ${r.targetName}`))
       break
     case 'removed':
-      console.log(chalk.green(`  ✓ Removed wdk-wallet from ${r.targetName}`))
+      console.log(chalk.green(`  ✓ Removed ${MCP_SERVER_NAME} from ${r.targetName}`))
       console.log(chalk.dim(`    ${r.restartMessage}`))
       break
     case 'remove_failed':
-      console.log(chalk.red(`  ✗ Failed to remove wdk-wallet from ${r.targetName}`))
+      console.log(chalk.red(`  ✗ Failed to remove ${MCP_SERVER_NAME} from ${r.targetName}`))
       break
   }
   console.log()
@@ -108,9 +125,9 @@ function printRemoveResult (r) {
 function printVerifyResult (r, aiTool) {
   console.log()
   if (r.configured) {
-    console.log(chalk.green(`  ✓ wdk-wallet found in ${r.targetName}`))
+    console.log(chalk.green(`  ✓ WDK MCP server found in ${r.targetName}`))
   } else {
-    console.log(chalk.red(`  ✗ wdk-wallet not found in ${r.targetName}`))
+    console.log(chalk.red(`  ✗ WDK MCP server not found in ${r.targetName}`))
     console.log(chalk.dim(`    Run: wdk mcp setup --ai-tool ${aiTool}`))
   }
 

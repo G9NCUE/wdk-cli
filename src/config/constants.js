@@ -35,6 +35,8 @@ export const PACKAGE_NAME = pkg.name
 export const APP_NAME = 'wdk-cli'
 export const APP_VERSION = pkg.version
 export const CONFIG_DIR = APP_NAME
+/** The MCP server's name, and its key in the config of AI tools. */
+export const MCP_SERVER_NAME = 'wdk-mcp'
 const WALLETS_DIR = 'wallets'
 
 /**

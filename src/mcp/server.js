@@ -15,7 +15,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
-import { APP_VERSION } from '../config/constants.js'
+import { APP_VERSION, MCP_SERVER_NAME } from '../config/constants.js'
 import { WdkCliError, ErrorCode } from '../errors/index.js'
 import { listNetworks } from '../actions/networks.js'
 import { getBalance, getAllBalances } from '../actions/balance.js'
@@ -71,7 +71,8 @@ function jsonResult (data) {
  */
 export async function startMcpServer () {
   const server = new McpServer({
-    name: 'wdk-wallet',
+    name: MCP_SERVER_NAME,
+    title: 'Wallet Development Kit',
     version: APP_VERSION
   })
 
