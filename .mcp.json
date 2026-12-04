@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "wdk-wallet": {
+    "wdk-mcp": {
       "command": "node",
       "args": ["bin/wdk-mcp.mjs"]
     }

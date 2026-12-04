@@ -17,19 +17,27 @@ import { join, dirname } from 'node:path'
 import { homedir, platform } from 'node:os'
 import { execSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { MCP_SERVER_NAME } from '../config/constants.js'
 import { WdkCliError, ErrorCode } from '../errors/index.js'
+
+/**
+ * What the server was called up to 1.0.0-beta.9. An entry under this name still
+ * works, so leaving it next to the new one would give the AI app every tool twice.
+ */
+const FORMER_SERVER_NAME = 'wdk-wallet'
 
 /**
  * @typedef {Object} McpCommand
  * @property {string} command - Absolute path to the executable that launches the MCP server.
  * @property {string[]} args - Arguments passed to the executable.
+ * @property {Record<string, string>} [env] - Environment variables set for the executable.
  */
 
 /**
  * @typedef {Object} McpCliSetup
  * @property {function(McpCommand): boolean} add - Registers the MCP server via CLI.
- * @property {function(): boolean} remove - Unregisters the MCP server via CLI.
- * @property {function(): boolean} isConfigured - Returns true if the MCP server is already registered.
+ * @property {function(string): boolean} remove - Unregisters the MCP server of that name via CLI.
+ * @property {function(): string[]} [list] - Returns words that include the names of the registered MCP servers (default: read the config file).
  */
 
 /**
@@ -50,6 +58,7 @@ import { WdkCliError, ErrorCode } from '../errors/index.js'
  * @property {string | null} configPath - Config file path (null when configured via CLI tool).
  * @property {boolean | null} mcpVerified - true=OK, false=failed verification, null=not tested.
  * @property {string} restartMessage - Message instructing the user to restart the AI tool.
+ * @property {'replaced' | 'left'} [formerEntry] - Whether an entry under the former name was removed, when there was one.
  */
 
 /**
@@ -62,7 +71,7 @@ import { WdkCliError, ErrorCode } from '../errors/index.js'
 /**
  * @typedef {Object} VerifyMcpResult
  * @property {string} targetName - Human-readable AI tool name.
- * @property {boolean} configured - Whether wdk-wallet is registered in the AI tool config.
+ * @property {boolean} configured - Whether the WDK MCP server is registered in the AI tool config.
  * @property {boolean | null} mcpWorks - MCP server response check (null when not configured).
  * @property {string} mcpCommand - Command path used to launch the MCP server.
  * @property {string[]} mcpArgs - Arguments used to launch the MCP server.
@@ -219,7 +228,7 @@ function getWdkMcpCommand () {
  * Sends a JSON-RPC initialize request to the MCP server and returns true if it responds correctly.
  *
  * @param {McpCommand} mcpConfig - The MCP server command descriptor.
- * @returns {boolean} Whether the server responded with the expected wdk-wallet identity.
+ * @returns {boolean} Whether the server responded with the expected server name.
  */
 function testMcpServer (mcpConfig) {
   try {
@@ -231,7 +240,7 @@ function testMcpServer (mcpConfig) {
       timeout: 15000,
       stdio: ['pipe', 'pipe', 'pipe']
     })
-    return (result.stdout ?? '').includes('"wdk-wallet"')
+    return (result.stdout ?? '').includes(`"${MCP_SERVER_NAME}"`)
   } catch {
     return false
   }
@@ -272,14 +281,14 @@ function getServersObject (config, path) {
 }
 
 /**
- * Returns lines of JSON to paste manually into a config file for the wdk-wallet MCP server entry.
+ * Returns lines of JSON to paste manually into a config file for the WDK MCP server entry.
  *
  * @returns {string[]} The JSON lines.
  */
 function buildManualMcpJson () {
   const mcpConfig = getWdkMcpCommand()
   return [
-    '  "wdk-wallet": {',
+    `  "${MCP_SERVER_NAME}": {`,
     `    "command": ${JSON.stringify(mcpConfig.command)},`,
     `    "args": ${JSON.stringify(mcpConfig.args)}`,
     '  }'
@@ -340,9 +349,9 @@ function getSetupTarget (aiTool) {
           'Install (if not installed): https://docs.anthropic.com/en/docs/claude-code/overview',
           '',
           'Or add manually:',
-          `  claude mcp add -s user wdk-wallet -- ${process.execPath} ${getMcpScriptPath()}`
+          `  claude mcp add -s user ${MCP_SERVER_NAME} -- ${process.execPath} ${getMcpScriptPath()}`
         ],
-        restartMessage: 'Start a new Claude Code session to use wdk-wallet tools',
+        restartMessage: 'Start a new Claude Code session to use the WDK tools',
         cliSetup: {
           add: (mcpConfig) => {
             try {
@@ -353,7 +362,8 @@ function getSetupTarget (aiTool) {
                   'add',
                   '-s',
                   'user',
-                  'wdk-wallet',
+                  MCP_SERVER_NAME,
+                  ...Object.entries(mcpConfig.env ?? {}).flatMap(([key, value]) => ['-e', `${key}=${value}`]),
                   '--',
                   mcpConfig.command,
                   ...mcpConfig.args
@@ -365,24 +375,14 @@ function getSetupTarget (aiTool) {
               return false
             }
           },
-          remove: () => {
+          remove: (name) => {
             try {
-              const result = spawnSync('claude', ['mcp', 'remove', '-s', 'user', 'wdk-wallet'], {
+              const result = spawnSync('claude', ['mcp', 'remove', '-s', 'user', name], {
                 encoding: 'utf8',
                 timeout: 10000,
                 stdio: ['ignore', 'pipe', 'pipe']
               })
               return result.status === 0
-            } catch {
-              return false
-            }
-          },
-          isConfigured: () => {
-            try {
-              const raw = readFileSync(configPath, 'utf8')
-              const config = JSON.parse(raw)
-              const servers = config.mcpServers
-              return !!servers && 'wdk-wallet' in servers
             } catch {
               return false
             }
@@ -410,17 +410,21 @@ function getSetupTarget (aiTool) {
           'Install (if not installed): https://docs.openclaw.ai/install',
           '',
           'Or add manually:',
-          `  openclaw mcp set wdk-wallet '${JSON.stringify({ command: process.execPath, args: [getMcpScriptPath()] })}'`
+          `  openclaw mcp set ${MCP_SERVER_NAME} '${JSON.stringify({ command: process.execPath, args: [getMcpScriptPath()] })}'`
         ],
         restartMessage: 'Restart OpenClaw gateway: openclaw gateway restart',
         cliSetup: {
           add: (mcpConfig) => {
             try {
-              const serverJson = JSON.stringify({ command: mcpConfig.command, args: mcpConfig.args }).replace(/"/g, '\\"')
-              const result = spawnSync('openclaw', ['mcp', 'set', 'wdk-wallet', serverJson], {
+              // Windows needs a shell to find openclaw.cmd. Elsewhere a shell would
+              // take the JSON apart: bash expands its braces.
+              const isWindows = platform() === 'win32'
+              const json = JSON.stringify(mcpConfig)
+              const serverJson = isWindows ? json.replace(/"/g, '\\"') : json
+              const result = spawnSync('openclaw', ['mcp', 'set', MCP_SERVER_NAME, serverJson], {
                 encoding: 'utf8',
                 timeout: 10000,
-                shell: true,
+                shell: isWindows,
                 stdio: ['ignore', 'pipe', 'pipe']
               })
               return result.status === 0
@@ -428,9 +432,9 @@ function getSetupTarget (aiTool) {
               return false
             }
           },
-          remove: () => {
+          remove: (name) => {
             try {
-              const result = spawnSync('openclaw', ['mcp', 'unset', 'wdk-wallet'], {
+              const result = spawnSync('openclaw', ['mcp', 'unset', name], {
                 encoding: 'utf8',
                 timeout: 10000,
                 shell: true,
@@ -441,7 +445,7 @@ function getSetupTarget (aiTool) {
               return false
             }
           },
-          isConfigured: () => {
+          list: () => {
             try {
               const result = spawnSync('openclaw', ['mcp', 'list'], {
                 encoding: 'utf8',
@@ -449,9 +453,9 @@ function getSetupTarget (aiTool) {
                 shell: true,
                 stdio: ['ignore', 'pipe', 'pipe']
               })
-              return (result.stdout ?? '').includes('wdk-wallet')
+              return (result.stdout ?? '').split(/\s+/)
             } catch {
-              return false
+              return []
             }
           }
         }
@@ -466,30 +470,69 @@ function getSetupTarget (aiTool) {
 }
 
 /**
- * Returns true if wdk-wallet is already registered in the given AI tool target config.
+ * Returns the entry an AI tool's config file holds under a server name.
  *
  * @param {SetupTarget} target - The AI tool setup target descriptor.
- * @returns {boolean} Whether wdk-wallet is configured.
+ * @param {string} name - The server name.
+ * @returns {Partial<McpCommand> | undefined} The entry, or undefined when there is none or the file cannot be read.
  */
-function isConfigured (target) {
-  if (target.cliSetup) return target.cliSetup.isConfigured()
-  if (!existsSync(target.configPath)) return false
+function readEntry (target, name) {
   try {
-    const raw = readFileSync(target.configPath, 'utf8')
-    const config = JSON.parse(raw)
-    const path = target.serversPath ?? ['mcpServers']
-    let servers = config
-    for (const key of path) {
-      servers = servers?.[key]
-    }
-    return !!servers && 'wdk-wallet' in servers
+    let servers = JSON.parse(readFileSync(target.configPath, 'utf8'))
+    for (const key of target.serversPath ?? ['mcpServers']) servers = servers[key]
+    return servers[name]
   } catch {
-    return false
+    return undefined
   }
 }
 
 /**
- * Registers the wdk-wallet MCP server in the given AI tool's config.
+ * Returns the names the WDK MCP server is registered under in an AI tool.
+ *
+ * @param {SetupTarget} target - The AI tool setup target descriptor.
+ * @returns {string[]} The current name, the former one, both or neither.
+ */
+function configuredNames (target) {
+  const listed = target.cliSetup?.list?.()
+  return [MCP_SERVER_NAME, FORMER_SERVER_NAME].filter((name) =>
+    listed ? listed.includes(name) : readEntry(target, name) !== undefined
+  )
+}
+
+/**
+ * Registers the WDK MCP server in an AI tool's config.
+ *
+ * @param {SetupTarget} target - The AI tool setup target descriptor.
+ * @param {McpCommand} mcpConfig - The command that launches the server.
+ * @returns {boolean} Whether it was registered.
+ */
+function addEntry (target, mcpConfig) {
+  if (target.cliSetup) return target.cliSetup.add(mcpConfig)
+  const config = readOrCreateConfig(target.configPath)
+  getServersObject(config, ['mcpServers'])[MCP_SERVER_NAME] = mcpConfig
+  mkdirSync(dirname(target.configPath), { recursive: true })
+  writeFileSync(target.configPath, JSON.stringify(config, null, 2) + '\n')
+  return true
+}
+
+/**
+ * Removes a server from an AI tool's config.
+ *
+ * @param {SetupTarget} target - The AI tool setup target descriptor.
+ * @param {string} name - The server name.
+ * @returns {boolean} Whether it was removed.
+ */
+function removeEntry (target, name) {
+  if (target.cliSetup) return target.cliSetup.remove(name)
+  const config = readOrCreateConfig(target.configPath)
+  delete getServersObject(config, ['mcpServers'])[name]
+  writeFileSync(target.configPath, JSON.stringify(config, null, 2) + '\n')
+  return true
+}
+
+/**
+ * Registers the WDK MCP server in the given AI tool's config, replacing an entry
+ * under its former name and keeping the environment variables set there.
  *
  * @param {string} aiTool - The AI tool identifier.
  * @returns {SetupMcpResult} The setup outcome.
@@ -505,122 +548,58 @@ export function setupMcp (aiTool) {
     )
   }
 
-  if (target.cliSetup) {
-    if (target.cliSetup.isConfigured()) {
-      return {
-        status: 'already_configured',
-        targetName: target.name,
-        configPath: null,
-        mcpVerified: null,
-        restartMessage: target.restartMessage
-      }
-    }
-    const mcpConfig = getWdkMcpCommand()
-    const mcpVerified = testMcpServer(mcpConfig)
-    const ok = target.cliSetup.add(mcpConfig)
-    return {
-      status: ok ? 'added' : 'add_failed',
-      targetName: target.name,
-      configPath: null,
-      mcpVerified,
-      restartMessage: target.restartMessage
-    }
-  }
-
-  const config = readOrCreateConfig(target.configPath)
-  const serversPath = target.serversPath ?? ['mcpServers']
-  const servers = getServersObject(config, serversPath)
-
-  if ('wdk-wallet' in servers) {
-    return {
-      status: 'already_configured',
-      targetName: target.name,
-      configPath: target.configPath,
-      mcpVerified: null,
-      restartMessage: target.restartMessage
-    }
-  }
-
-  const mcpConfig = getWdkMcpCommand()
-  const mcpVerified = testMcpServer(mcpConfig)
-
-  /** @type {{ command: string, args?: string[] }} */
-  const serverEntry = { command: mcpConfig.command }
-  if (mcpConfig.args && mcpConfig.args.length > 0) {
-    serverEntry.args = mcpConfig.args
-  }
-  servers['wdk-wallet'] = serverEntry
-  mkdirSync(dirname(target.configPath), { recursive: true })
-  writeFileSync(target.configPath, JSON.stringify(config, null, 2) + '\n')
-
-  return {
-    status: 'added',
+  /** @type {SetupMcpResult} */
+  const result = {
+    status: 'already_configured',
     targetName: target.name,
-    configPath: target.configPath,
-    mcpVerified,
+    configPath: target.cliSetup ? null : target.configPath,
+    mcpVerified: null,
     restartMessage: target.restartMessage
   }
+
+  const names = configuredNames(target)
+  if (!names.includes(MCP_SERVER_NAME)) {
+    const mcpConfig = getWdkMcpCommand()
+    const env = readEntry(target, FORMER_SERVER_NAME)?.env
+    if (env) mcpConfig.env = env
+    result.mcpVerified = testMcpServer(mcpConfig)
+    result.status = addEntry(target, mcpConfig) ? 'added' : 'add_failed'
+  }
+
+  if (result.status !== 'add_failed' && names.includes(FORMER_SERVER_NAME)) {
+    result.formerEntry = removeEntry(target, FORMER_SERVER_NAME) ? 'replaced' : 'left'
+  }
+  return result
 }
 
 /**
- * Unregisters the wdk-wallet MCP server from the given AI tool's config.
+ * Unregisters the WDK MCP server from the given AI tool's config, under its
+ * current and former names.
  *
  * @param {string} aiTool - The AI tool identifier.
  * @returns {RemoveMcpResult} The remove outcome.
  */
 export function removeMcp (aiTool) {
   const target = getSetupTarget(aiTool)
+  // A file that cannot be parsed is an error here, not an absent entry.
+  if (!target.cliSetup) readOrCreateConfig(target.configPath)
+  const removed = configuredNames(target).map((name) => removeEntry(target, name))
 
-  if (target.cliSetup) {
-    if (!target.cliSetup.isConfigured()) {
-      return {
-        status: 'not_configured',
-        targetName: target.name,
-        restartMessage: target.restartMessage
-      }
-    }
-    const ok = target.cliSetup.remove()
-    return {
-      status: ok ? 'removed' : 'remove_failed',
-      targetName: target.name,
-      restartMessage: target.restartMessage
-    }
-  }
-
-  if (!existsSync(target.configPath)) {
-    return {
-      status: 'not_configured',
-      targetName: target.name,
-      restartMessage: target.restartMessage
-    }
-  }
-
-  const config = readOrCreateConfig(target.configPath)
-  const serversPath = target.serversPath ?? ['mcpServers']
-  const servers = getServersObject(config, serversPath)
-
-  if ('wdk-wallet' in servers) {
-    delete servers['wdk-wallet']
-    writeFileSync(target.configPath, JSON.stringify(config, null, 2) + '\n')
-    return { status: 'removed', targetName: target.name, restartMessage: target.restartMessage }
-  }
-
-  return {
-    status: 'not_configured',
-    targetName: target.name,
-    restartMessage: target.restartMessage
-  }
+  /** @type {RemoveMcpResult['status']} */
+  let status = 'not_configured'
+  if (removed.length > 0) status = removed.every(Boolean) ? 'removed' : 'remove_failed'
+  return { status, targetName: target.name, restartMessage: target.restartMessage }
 }
 
 /**
- * Verifies that wdk-wallet is configured for the given AI tool and that the MCP server responds.
+ * Verifies that the WDK MCP server is configured for the given AI tool and that the MCP server responds.
  *
  * @param {string} aiTool - The AI tool identifier.
  * @returns {VerifyMcpResult} The verification outcome.
  */
 export function verifyMcpSetup (aiTool) {
   const target = getSetupTarget(aiTool)
-  const configured = isConfigured(target)
+  const configured = configuredNames(target).length > 0
   const mcpConfig = getWdkMcpCommand()
   const mcpWorks = configured ? testMcpServer(mcpConfig) : null
   return {
@@ -633,7 +612,7 @@ export function verifyMcpSetup (aiTool) {
 }
 
 /**
- * Returns the wdk-wallet configuration status for all supported AI tools.
+ * Returns the WDK MCP server's configuration status for all supported AI tools.
  *
  * @returns {ListMcpEntry[]} The status entries, in display order.
  */
@@ -646,7 +625,7 @@ export function listMcpStatus () {
       const target = getSetupTarget('claude-desktop')
       entries.push({
         name: 'Claude Desktop',
-        status: isConfigured(target) ? 'configured' : 'not_configured'
+        status: configuredNames(target).length > 0 ? 'configured' : 'not_configured'
       })
     } catch {
       entries.push({ name: 'Claude Desktop', status: 'error' })
@@ -661,7 +640,7 @@ export function listMcpStatus () {
   ])) {
     try {
       const target = getSetupTarget(aiTool)
-      entries.push({ name, status: isConfigured(target) ? 'configured' : 'not_configured' })
+      entries.push({ name, status: configuredNames(target).length > 0 ? 'configured' : 'not_configured' })
     } catch {
       entries.push({ name, status: 'error' })
     }

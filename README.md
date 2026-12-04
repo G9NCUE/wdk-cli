@@ -718,7 +718,7 @@ Per-wallet passphrase with unique random salt → unique derived key per wallet.
 
 ## AI Agent Integration
 
-AI agents interact with wdk-wallet in two ways, depending on their environment:
+AI agents interact with WDK wallets in two ways, depending on their environment:
 
 ### MCP — structured tools for AI models
 
