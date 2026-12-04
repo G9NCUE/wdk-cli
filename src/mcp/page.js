@@ -290,15 +290,15 @@ function reply (res, status, body) {
 <title>WDK wallet</title>
 <style>
 :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif }
-main { max-width: 24rem; margin: 12vh auto 0; padding: 0 1.25rem }
-h1 { font-size: 1.5rem; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere }
+main { max-width: 24rem; margin: 12vh auto 0; padding: 0 1.25rem; overflow-wrap: anywhere }
+h1 { font-size: 1.5rem; font-weight: 500; line-height: 1.25 }
 label { display: block; margin-top: 1.25rem; font-weight: 600 }
 input, select, button { box-sizing: border-box; width: 100%; margin-top: .375rem; padding: .625rem; font: inherit }
 dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1rem; margin: 1.25rem 0 0 }
 dt { font-weight: 600 }
-dd { margin: 0; overflow-wrap: anywhere }
+dd { margin: 0 }
 dd.code { grid-column: 1 / -1; font: .875rem/1.5 ui-monospace, Menlo, Consolas, monospace }
-pre { margin: 1.25rem 0 0; padding: .75rem; border: 1px solid GrayText; border-radius: .375rem; white-space: pre-wrap; overflow-wrap: anywhere }
+pre { margin: 1.25rem 0 0; padding: .75rem; border: 1px solid GrayText; border-radius: .375rem; white-space: pre-wrap }
 button { margin-top: 1.5rem; border: 1px solid #00785f; border-radius: .375rem; background: #00785f; color: #fff; cursor: pointer }
 button.secondary { margin-top: .625rem; border-color: GrayText; background: none; color: inherit }
 #hint { margin: .25rem 0 0; font-size: .875rem }
