@@ -16,7 +16,8 @@ import { getNetworkConfig } from '../config/networks.js'
 import { getTokenByAddress } from '../services/token-service.js'
 
 /**
- * Formats a raw bigint amount into a human-readable string with symbol.
+ * Formats a raw bigint amount into a human-readable string with symbol. Shows at
+ * most 8 decimals, or all of them when the first 8 would make it read as zero.
  *
  * @param {bigint} raw - Amount in base units.
  * @param {number} decimals - Number of decimal places for the asset.
@@ -30,7 +31,7 @@ export function formatAmount (raw, decimals, symbol) {
   if (remainder === 0n) return `${whole} ${symbol}`
   const decimal = remainder.toString().padStart(decimals, '0').replace(/0+$/, '')
   const trimmed = decimal.slice(0, 8)
-  return `${whole}.${trimmed} ${symbol}`
+  return `${whole}.${whole === 0n && !Number(trimmed) ? decimal : trimmed} ${symbol}`
 }
 
 /**
@@ -92,4 +93,17 @@ export function formatTokenAmount (amount, rawAmount, network, token) {
     formatted: formatAmount(amount, config.decimals, config.nativeSymbol),
     symbol: config.nativeSymbol
   }
+}
+
+/**
+ * Labels a fee with what it means for the person paying it.
+ *
+ * @param {import('../services/fee-service.js').FeeType} type - The kind of fee.
+ * @param {string} fee - The formatted fee.
+ * @returns {string} One line, e.g. `Max fee:   0.000021 ETH, usually less`.
+ */
+export function describeFee (type, fee) {
+  if (type === 'exact') return `Fee:       ${fee}`
+  if (type === 'maximum') return `Max fee:   ${fee}, usually less`
+  return `Est. fee:  ${fee}, can be more`
 }

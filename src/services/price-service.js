@@ -19,6 +19,7 @@ import {
   tokenSlugValue
 } from './token-service.js'
 import { resolvePricingProvider } from './pricing/index.js'
+import { isTestnet } from '../config/networks.js'
 import { WdkCliError, ErrorCode } from '../errors/index.js'
 
 /** @typedef {import('./token-service.js').TokenEntry} TokenEntry */
@@ -52,11 +53,14 @@ function feedSymbol (token, feed) {
  * Asks the price feed for a token's USD price.
  *
  * @param {TokenEntry} token - The token entry.
- * @param {string} network - The network name, for the error message.
+ * @param {string} network - The network name.
  * @returns {Promise<number>} The USD price.
- * @throws {WdkCliError} TOKEN_NOT_SUPPORTED when the feed does not carry the token.
+ * @throws {WdkCliError} TOKEN_NOT_SUPPORTED when the feed does not carry the token, or on a testnet, where it is worth nothing.
  */
 async function priceOf (token, network) {
+  if (isTestnet(network)) {
+    throw new WdkCliError(`${network} is a testnet: its tokens have no USD value.`, ErrorCode.TOKEN_NOT_SUPPORTED)
+  }
   const { name, provider } = await resolvePricingProvider()
   const price = await provider.getLastPrice(feedSymbol(token, name), QUOTE)
   if (typeof price !== 'number' || !Number.isFinite(price)) {
@@ -102,7 +106,7 @@ export async function getTokenUsdPrice (network, tokenAddress) {
 
 /**
  * Converts several networks' native balances to USD in one call to the feed.
- * Networks it does not price are left out rather than reported as zero.
+ * Testnets and networks it does not price are left out rather than reported as zero.
  *
  * @param {NativeAmount[]} items - The per-network native amounts to value.
  * @returns {Promise<Map<string, number>>} USD value keyed by network, to 2 decimals.
@@ -114,7 +118,7 @@ export async function convertManyNativeToUsd (items) {
 
   const priced = items.flatMap(({ network, amount }) => {
     const token = getNativeToken(network)
-    return token ? [{ network, amount, token }] : []
+    return token && !isTestnet(network) ? [{ network, amount, token }] : []
   })
   if (priced.length === 0) return new Map()
 

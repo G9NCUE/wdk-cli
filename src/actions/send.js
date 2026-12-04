@@ -16,7 +16,8 @@ import { daemonClient } from '../daemon/client.js'
 import { validateNetwork, getNetworkConfig } from '../config/networks.js'
 import { validateRecipient } from '../services/address-service.js'
 import { convertToUsd } from '../services/price-service.js'
-import { formatAmount, formatTokenAmount } from '../ui/formatters.js'
+import { getFeeType, getFeeToken, formatFee } from '../services/fee-service.js'
+import { formatTokenAmount } from '../ui/formatters.js'
 import { WdkCliError, ErrorCode } from '../errors/index.js'
 
 /**
@@ -43,6 +44,7 @@ import { WdkCliError, ErrorCode } from '../errors/index.js'
  * @property {string} estimatedFee - Estimated fee in base units.
  * @property {string} estimatedFeeFormatted - Human-readable formatted estimated fee.
  * @property {number} [estimatedFeeUsd] - Approximate USD value of the estimated fee.
+ * @property {import('../services/fee-service.js').FeeType} feeType - Whether the fee is exact, a maximum or an estimate.
  */
 
 /**
@@ -53,8 +55,9 @@ import { WdkCliError, ErrorCode } from '../errors/index.js'
  * @property {string} to - Recipient address.
  * @property {string} amount - Amount sent in base units.
  * @property {string} amountFormatted - Human-readable formatted amount with symbol.
- * @property {string} [fee] - Actual fee paid in base units.
- * @property {string} [feeFormatted] - Human-readable formatted fee with native symbol.
+ * @property {string} [fee] - Fee in base units; see `feeType`.
+ * @property {string} [feeFormatted] - Human-readable formatted fee.
+ * @property {import('../services/fee-service.js').FeeType} feeType - Whether the fee is exact, a maximum or an estimate.
  */
 
 /**
@@ -111,7 +114,7 @@ export async function previewSend (input) {
     /* no price */
   }
   try {
-    estimatedFeeUsd = await convertToUsd(input.network, BigInt(feeQuote.fee))
+    estimatedFeeUsd = await convertToUsd(input.network, BigInt(feeQuote.fee), getFeeToken(input.network))
   } catch {
     /* no price */
   }
@@ -128,7 +131,8 @@ export async function previewSend (input) {
     tokenSymbol,
     estimatedFee: feeQuote.fee,
     estimatedFeeFormatted: feeQuote.feeFormatted,
-    estimatedFeeUsd
+    estimatedFeeUsd,
+    feeType: getFeeType(input.network, input.token)
   }
 }
 
@@ -144,7 +148,6 @@ export async function executeSend (input) {
   validateRecipient(input.network, input.to)
   validateAmount(input.amount)
 
-  const networkConfig = getNetworkConfig(input.network)
   const sendData = await daemonClient.send(
     input.network,
     input.index,
@@ -169,8 +172,7 @@ export async function executeSend (input) {
     amount: input.amount,
     amountFormatted,
     fee: sendData.fee,
-    feeFormatted: sendData.fee
-      ? formatAmount(BigInt(sendData.fee), networkConfig.decimals, networkConfig.nativeSymbol)
-      : undefined
+    feeFormatted: sendData.fee ? formatFee(input.network, BigInt(sendData.fee)) : undefined,
+    feeType: getFeeType(input.network, input.token)
   }
 }

@@ -16,15 +16,16 @@ import { jest } from '@jest/globals'
 
 const requireUnlocked = jest.fn()
 const estimateFee = jest.fn()
+const send = jest.fn()
 const convertToUsd = jest.fn()
 
 jest.unstable_mockModule('../../../src/daemon/client.js', () => ({
-  daemonClient: { requireUnlocked, estimateFee }
+  daemonClient: { requireUnlocked, estimateFee, send }
 }))
 
 jest.unstable_mockModule('../../../src/services/price-service.js', () => ({ convertToUsd }))
 
-const { previewSend } = await import('../../../src/actions/send.js')
+const { previewSend, executeSend } = await import('../../../src/actions/send.js')
 
 const FROM = '0x1111111111111111111111111111111111111111'
 const TO = '0x2222222222222222222222222222222222222222'
@@ -58,7 +59,8 @@ describe('previewSend', () => {
       tokenSymbol: 'ETH',
       estimatedFee: '21000000000000',
       estimatedFeeFormatted: '0.000021 ETH',
-      estimatedFeeUsd: 0.04
+      estimatedFeeUsd: 0.04,
+      feeType: 'maximum'
     })
     expect(estimateFee).toHaveBeenCalledWith('ethereum', 0, TO, ONE_ETH, undefined, 'main')
   })
@@ -80,7 +82,8 @@ describe('previewSend', () => {
       tokenSymbol: 'USDT',
       estimatedFee: '21000000000000',
       estimatedFeeFormatted: '0.000021 ETH',
-      estimatedFeeUsd: 0.04
+      estimatedFeeUsd: 0.04,
+      feeType: 'maximum'
     })
     expect(estimateFee).toHaveBeenCalledWith('ethereum', 0, TO, '1500000', USDT, 'main')
   })
@@ -102,8 +105,17 @@ describe('previewSend', () => {
       tokenSymbol: 'ETH',
       estimatedFee: '21000000000000',
       estimatedFeeFormatted: '0.000021 ETH',
-      estimatedFeeUsd: undefined
+      estimatedFeeUsd: undefined,
+      feeType: 'maximum'
     })
+  })
+
+  it('values the fee of a smart account in the token it is paid in', async () => {
+    estimateFee.mockResolvedValue({ fee: '85000', feeFormatted: '0.085 USDT', from: FROM })
+
+    await previewSend({ network: 'smart-account-ethereum', index: 0, to: TO, amount: ONE_ETH })
+
+    expect(convertToUsd).toHaveBeenLastCalledWith('smart-account-ethereum', 85000n, USDT)
   })
 
   it('rejects an invalid recipient before asking the daemon', async () => {
@@ -111,5 +123,25 @@ describe('previewSend', () => {
       previewSend({ network: 'ethereum', index: 0, to: 'not-an-address', amount: ONE_ETH })
     ).rejects.toThrow("Invalid recipient address for 'ethereum' (INVALID_FORMAT).")
     expect(estimateFee).not.toHaveBeenCalled()
+  })
+})
+
+describe('executeSend', () => {
+  it('says that the fee on Ethereum is the most it can cost', async () => {
+    send.mockResolvedValue({ txHash: '0xabc', from: FROM, to: TO, fee: '21000000000000' })
+
+    const result = await executeSend({ network: 'ethereum', index: 0, to: TO, amount: ONE_ETH })
+
+    expect(result).toEqual({
+      network: 'ethereum',
+      txHash: '0xabc',
+      from: FROM,
+      to: TO,
+      amount: ONE_ETH,
+      amountFormatted: '1 ETH',
+      fee: '21000000000000',
+      feeFormatted: '0.000021 ETH',
+      feeType: 'maximum'
+    })
   })
 })

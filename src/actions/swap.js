@@ -18,6 +18,7 @@ import { resolveTokenIdentifier, getTokenByName, getNativeToken, toBaseUnits } f
 import { convertToUsd } from '../services/price-service.js'
 import { validateRecipient } from '../services/address-service.js'
 import { getProtocol } from '../services/protocol-service.js'
+import { formatFee } from '../services/fee-service.js'
 import { formatAmount } from '../ui/formatters.js'
 import { WdkCliError, ErrorCode } from '../errors/index.js'
 
@@ -211,7 +212,7 @@ function formatQuoteFees (network, from, to, fees) {
   }
   const f = /** @type {{ gas?: unknown, bridge?: unknown }} */ (fees ?? {})
   if (typeof f.gas !== 'string' || !/^\d+$/.test(f.gas) || !native) return {}
-  const parts = [`${formatAmount(BigInt(f.gas), native.decimals, native.symbol)} gas`]
+  const parts = [`${formatFee(network, BigInt(f.gas))} gas`]
   if (typeof f.bridge === 'string' && /^\d+$/.test(f.bridge)) {
     parts.push(`${formatAmount(BigInt(f.bridge), native.decimals, native.symbol)} bridge fee`)
   }

@@ -276,7 +276,7 @@ export async function startMcpServer () {
     'send_token',
     {
       description:
-        'Send native tokens or ERC-20/SPL tokens. IMPORTANT: Always call with dryRun=true first to preview fees and amounts, show the preview to the user, and only call again with dryRun=false after user confirms.',
+        'Send native tokens or ERC-20/SPL tokens. IMPORTANT: Always call with dryRun=true first to preview fees and amounts, show the preview to the user, and only call again with dryRun=false after user confirms. When you show the fee, say what feeType means: exact = what the user pays, maximum = the most they can pay and usually less, estimate = it can be more. That holds for a send made right away, so preview again if the user takes more than a minute to confirm.',
       inputSchema: {
         to: z.string().describe('Recipient address'),
         amount: z.string().describe('Amount value (decimal by default, e.g. "1.5")'),

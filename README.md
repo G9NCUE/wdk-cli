@@ -315,7 +315,7 @@ Example full entry (file or inline):
 
 USD figures come from `bitfinex`, an entry of the `providers` registry with
 `kind: pricing` (see [Provider](#provider)); `wdk provider disable --name
-bitfinex` drops the USD column and changes nothing else.
+bitfinex` turns them off, and balances then show $0. Testnet funds always show $0.
 
 To use a different feed, register one with `kind: pricing`. Exactly one may be
 enabled at a time, so disable the current one first:
@@ -334,9 +334,8 @@ built-in map.
 
 The CLI asks it for the token's own `symbol`, so **most tokens need no
 `bitfinex` slug**. Add one only when the symbol is not what the feed calls the
-asset — a different code (Bitfinex lists Tether as `UST`, not `USDT`) or a
-testnet-prefixed symbol (`tBTC` → `BTC`). The value is a currency code, not a
-trading pair: `tUSTUSD` will not resolve.
+asset: Bitfinex lists Tether as `UST`, not `USDT`. The value is a currency code,
+not a trading pair: `tUSTUSD` will not resolve.
 
 Slugs are keyed by provider name, so a feed you add yourself starts with none
 and falls back to `symbol` for every token.
