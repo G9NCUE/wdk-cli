@@ -16,7 +16,7 @@ import chalk from 'chalk'
 import ora from 'ora'
 import { resolveIndex } from '../services/config-service.js'
 import { WdkCliError, ErrorCode, handleError } from '../errors/index.js'
-import { formatAddress, formatNetworkLabel } from '../ui/formatters.js'
+import { describeFee, formatAddress, formatNetworkLabel } from '../ui/formatters.js'
 import { configureHelp } from '../ui/help.js'
 import { nonNegativeInt } from '../ui/parsers.js'
 import { previewSend, executeSend } from '../actions/send.js'
@@ -125,9 +125,10 @@ export function registerSendCommand (program) {
           if (preview.token) {
             console.log(`  Token:     ${preview.token}`)
           }
-          let feeLine = `  Est. Fee:  ${preview.estimatedFeeFormatted}`
-          if (preview.estimatedFeeUsd && preview.estimatedFeeUsd > 0) { feeLine += ` (~$${preview.estimatedFeeUsd.toFixed(2)})` }
-          console.log(feeLine)
+          let fee = preview.estimatedFeeFormatted
+          if (preview.estimatedFeeUsd && preview.estimatedFeeUsd > 0) { fee += ` (~$${preview.estimatedFeeUsd.toFixed(2)})` }
+          console.log(`  ${describeFee(preview.feeType, fee)}`)
+          console.log(chalk.dim('             If you send now. It can change until you do.'))
           console.log()
         }
         return
@@ -142,14 +143,12 @@ export function registerSendCommand (program) {
           console.log(JSON.stringify(result))
         } else {
           console.log()
-          console.log(`  Network:  ${formatNetworkLabel(result.network)}`)
-          console.log(`  TX Hash:  ${chalk.cyan(result.txHash)}`)
-          console.log(`  From:     ${formatAddress(result.from)}`)
-          console.log(`  To:       ${formatAddress(result.to)}`)
-          console.log(`  Amount:   ${result.amountFormatted}`)
-          if (result.estimatedFeeFormatted) {
-            console.log(`  Est. Fee: ${result.estimatedFeeFormatted}`)
-          }
+          console.log(`  Network:   ${formatNetworkLabel(result.network)}`)
+          console.log(`  TX Hash:   ${chalk.cyan(result.txHash)}`)
+          console.log(`  From:      ${formatAddress(result.from)}`)
+          console.log(`  To:        ${formatAddress(result.to)}`)
+          console.log(`  Amount:    ${result.amountFormatted}`)
+          if (result.feeFormatted) console.log(`  ${describeFee(result.feeType, result.feeFormatted)}`)
           console.log()
         }
       } catch (error) {

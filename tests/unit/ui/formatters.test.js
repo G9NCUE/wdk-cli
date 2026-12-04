@@ -14,6 +14,7 @@
 
 import {
   formatAmount,
+  describeFee,
   formatAddress,
   formatTxHash,
   formatNetworkLabel
@@ -54,6 +55,14 @@ describe('formatters', () => {
     it('never shows a non-zero amount as zero', () => {
       expect(formatAmount(7051294n, 18, 'ETH')).toBe('0.000000000007051294 ETH')
     })
+  })
+
+  it.each([
+    ['exact', 'Fee:       1 X'],
+    ['maximum', 'Max fee:   1 X, usually less'],
+    ['estimate', 'Est. fee:  1 X, can be more']
+  ])('describeFee says what a fee of type %s means', (type, line) => {
+    expect(describeFee(type, '1 X')).toBe(line)
   })
 
   describe('formatAddress', () => {

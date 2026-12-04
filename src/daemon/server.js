@@ -33,7 +33,7 @@ import { getTokenByAddress } from '../services/token-service.js'
 import { getMethod, convertMethodArgs, bigintReplacer } from '../services/methods.js'
 import { quoteBest, executeBest } from '../services/swap-orchestrator.js'
 import { WdkCliError, ErrorCode } from '../errors/index.js'
-import { formatAmount } from '../ui/formatters.js'
+import { formatFee } from '../services/fee-service.js'
 
 /** @typedef {import('./protocol.js').DaemonRequest} DaemonRequest */
 /** @typedef {import('./protocol.js').DaemonResponse} DaemonResponse */
@@ -469,7 +469,6 @@ export class WalletDaemon {
         }
         try {
           const wdk = this.#requireWallet(wallet)
-          const networkConfig = getNetworkConfig(req.network)
           const account = await wdk.getAccount(req.network, req.index ?? 0)
 
           let fee
@@ -488,7 +487,7 @@ export class WalletDaemon {
             fee = quote.fee
           }
 
-          const feeFormatted = formatAmount(fee, networkConfig.decimals, networkConfig.nativeSymbol)
+          const feeFormatted = formatFee(req.network, fee)
 
           return { ok: true, data: { fee: fee.toString(), feeFormatted, from: await account.getAddress() } }
         } catch (e) {

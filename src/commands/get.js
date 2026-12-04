@@ -18,7 +18,8 @@ import { resolveIndex } from '../services/config-service.js'
 import { WdkCliError, ErrorCode, handleError } from '../errors/index.js'
 import { formatNetworkLabel, formatAddress, formatTxHash, formatAmount } from '../ui/formatters.js'
 import { INDEXER_TOKENS } from '../services/indexer-service.js'
-import { resolveTokenIdentifier } from '../services/token-service.js'
+import { getFeeToken } from '../services/fee-service.js'
+import { getTokenByAddress, resolveTokenIdentifier } from '../services/token-service.js'
 import { getNetworkConfig } from '../config/networks.js'
 import { createTable } from '../ui/tables.js'
 import { configureHelp } from '../ui/help.js'
@@ -431,8 +432,10 @@ export function registerGetCommand (program) {
       }
       if (tx.fee !== undefined) {
         const networkConfig = getNetworkConfig(result.network)
+        const feeToken = getFeeToken(result.network)
+        const paidIn = feeToken && getTokenByAddress(result.network, feeToken)?.symbol
         console.log(
-          `  Fee:      ${formatAmount(BigInt(tx.fee), networkConfig.decimals, networkConfig.nativeSymbol)}`
+          `  Fee:      ${formatAmount(BigInt(tx.fee), networkConfig.decimals, networkConfig.nativeSymbol)}${paidIn ? `, paid in ${paidIn}` : ''}`
         )
       }
       console.log()

@@ -97,7 +97,8 @@ Step 1: Preview the transaction with `--dry-run` to get the estimated fee and US
 ```bash
 # Decimal (default) — send 1 ETH
 wdk send --to 0xRECIPIENT --amount 1 --network ethereum --dry-run --json
-# {"network":"ethereum","networkName":"Ethereum","from":"0x...","to":"0x...","amount":"1000000000000000000","amountFormatted":"1 ETH","amountUsd":2100.50,"estimatedFee":"21000000000000","estimatedFeeFormatted":"0.000021 ETH","estimatedFeeUsd":0.04}
+# {"network":"ethereum","networkName":"Ethereum","from":"0x...","to":"0x...","amount":"1000000000000000000","amountFormatted":"1 ETH","amountUsd":2100.50,"estimatedFee":"21000000000000","estimatedFeeFormatted":"0.000021 ETH","estimatedFeeUsd":0.04,"feeType":"maximum"}
+# feeType: exact = what the user pays, maximum = the most they can pay and usually less, estimate = it can be more. Holds for a send made right away
 
 # ERC-20: --token is a registered ticker (see `wdk token list`)
 wdk send --to 0xRECIPIENT --amount 1.5 --token usdt --network ethereum --dry-run --json
