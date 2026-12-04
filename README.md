@@ -348,11 +348,11 @@ Custom entries (added via `token add`) live under `customTokens.<network>.<ticke
 ```bash
 wdk get address --network <network> [--index <n>]              # Derive wallet address
 wdk get address --all                                           # All mainnet addresses
-wdk get address --all --testnet                                 # All addresses incl. testnets
+wdk get address --all --testnet                                 # All testnet addresses
 wdk get balance --network ethereum                              # Native ETH balance
 wdk get balance --network ethereum --token usdt                 # ERC-20 by registered ticker
 wdk get balance --all                                           # All mainnet balances with USD
-wdk get balance --all --testnet                                 # All balances incl. testnets
+wdk get balance --all --testnet                                 # All testnet balances
 wdk get history --network ethereum                                              # All supported tokens
 wdk get history --network ethereum --token xaut --limit 50                      # XAUT transfers, last 50
 wdk get history --network ethereum --from-date 2026-01-01 --to-date 2026-03-31  # Date range filter

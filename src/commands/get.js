@@ -19,7 +19,7 @@ import { WdkCliError, ErrorCode, handleError } from '../errors/index.js'
 import { formatNetworkLabel, formatAddress, formatTxHash, formatAmount } from '../ui/formatters.js'
 import { INDEXER_TOKENS } from '../services/indexer-service.js'
 import { resolveTokenIdentifier } from '../services/token-service.js'
-import { getNetworkConfig } from '../config/networks.js'
+import { getNetworkConfig, validateTestnet } from '../config/networks.js'
 import { createTable } from '../ui/tables.js'
 import { configureHelp } from '../ui/help.js'
 import { positiveInt, nonNegativeInt, finalityTarget } from '../ui/parsers.js'
@@ -76,6 +76,7 @@ export function registerGetCommand (program) {
 
       if (options.network) {
         const network = options.network
+        if (options.testnet) validateTestnet(network)
         const spinner = program.opts().json ? null : ora('Deriving address...').start()
         let result
         try {
@@ -174,6 +175,7 @@ export function registerGetCommand (program) {
 
       if (options.network) {
         const network = options.network
+        if (options.testnet) validateTestnet(network)
         const spinner = program.opts().json ? null : ora('Fetching balance...').start()
         let result
         try {
