@@ -72,7 +72,7 @@ function jsonResult (data) {
 export async function startMcpServer () {
   const server = new McpServer({
     name: MCP_SERVER_NAME,
-    title: 'WDK MCP',
+    title: 'Wallet Development Kit',
     version: APP_VERSION
   })
 
