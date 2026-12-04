@@ -1,0 +1,310 @@
+// Copyright 2026 Tether Operations Limited
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { createServer } from 'node:http'
+import { text } from 'node:stream/consumers'
+import { WdkCliError } from '../errors/index.js'
+
+const HOST = '127.0.0.1'
+/** How long a page waits for the user. */
+const PAGE_TIMEOUT_MS = 3 * 60 * 1000
+/** How long one tool call waits for the user. MCP clients commonly drop a call after 60 seconds. */
+const CALL_WAIT_MS = 45 * 1000
+/** How long an answer is kept for the next call, when no call was waiting for it. */
+const ANSWER_KEPT_MS = 60 * 60 * 1000
+
+const CLOSED = { status: 410, html: '<h1>This page has closed</h1><p>Nothing was done. Ask the AI app to try again.</p>' }
+
+/** @type {Partial<Record<NodeJS.Platform, string[]>>} */
+const BROWSER_COMMANDS = {
+  darwin: ['open'],
+  win32: ['rundll32', 'url.dll,FileProtocolHandler']
+}
+
+/**
+ * Something to ask the user on a page in their browser.
+ *
+ * @template T
+ * @typedef {Object} Question
+ * @property {string} key - Identifies the question: a call with the same key while the page is open waits for the same answer.
+ * @property {() => Promise<string>} prepare - Returns the page's HTML. Runs once, before the page opens.
+ * @property {(fields: URLSearchParams, commit: () => boolean) => Promise<{ html?: string, status?: number, answer?: T }>} submit - Handles the form. Without an answer, the HTML is the form again. Before doing something that cannot be undone, it calls `commit` and stops if that returns false: the user has cancelled.
+ * @property {() => Promise<void>} [undo] - Reverts a submission that finished after the user had cancelled.
+ * @property {boolean} [keepAnswer] - Whether an answer that no call was waiting for is kept for the next one.
+ * @property {string} cancelledHtml - Shown once the user has cancelled.
+ * @property {(error: Error, isCommitted: boolean) => string} failedHtml - Shown when submitting failed for good.
+ * @property {Error} declined - Reported when the user cancels.
+ * @property {Error} unreachable - Reported when no browser could be opened.
+ */
+
+/**
+ * @template T
+ * @typedef {{ status: 'answered', answer: T, isLate?: boolean } | { status: 'waiting' | 'working' | 'expired' }} Reply
+ */
+
+/**
+ * A page open in the user's browser. `running` is set while a submission is being
+ * carried out, `isCommitted` once that can no longer be stopped.
+ *
+ * @typedef {{ result?: Promise<any>, running?: Promise<{ status: number, html: string }>, isCommitted?: boolean }} Page
+ */
+
+/**
+ * The open pages, by question key.
+ *
+ * @type {Map<string, Page>}
+ */
+const pages = new Map()
+
+/**
+ * How a page ended when no call was waiting to hear it, by question key.
+ *
+ * @type {Map<string, { answer?: any, error?: Error }>}
+ */
+const unreported = new Map()
+
+/**
+ * Asks the user something on a one-time page in their own browser, and waits for
+ * them a while. The page's address and what they type there stay between the
+ * browser and this process.
+ *
+ * @template T
+ * @param {Question<T>} question - What to ask.
+ * @param {AbortSignal} [signal] - Aborted when the client gives up on the call, which then no longer counts as having heard the outcome.
+ * @returns {Promise<Reply<T>>} The answer, or why there is none yet: the user has not answered (`waiting`), their answer is being carried out (`working`), or the page closed without one (`expired`). `isLate` marks an answer to an earlier call.
+ * @throws {Error} The question's `declined` or `unreachable` error, or whatever preparing or submitting it threw.
+ */
+export async function askUser (question, signal) {
+  const { key } = question
+  let page = pages.get(key)
+  if (!page) {
+    const missed = unreported.get(key)
+    if (missed) {
+      unreported.delete(key)
+      if (missed.error) {
+        const { message, code, suggestion } = /** @type {WdkCliError} */ (missed.error)
+        throw new WdkCliError(`${message} That is how an earlier request ended. Call again to ask the user now.`, code, suggestion)
+      }
+      return { status: 'answered', answer: missed.answer, isLate: true }
+    }
+    page = {}
+    page.result = servePage(question, page).finally(() => pages.delete(key))
+    pages.set(key, page)
+    page.result.then(
+      (answer) => { if (question.keepAnswer && answer !== undefined) keep(key, { answer }, ANSWER_KEPT_MS) },
+      (error) => keep(key, { error }, page.isCommitted ? ANSWER_KEPT_MS : PAGE_TIMEOUT_MS)
+    )
+  }
+
+  const reported = () => { if (!signal?.aborted) unreported.delete(key) }
+  const waited = new Promise((resolve) => { setTimeout(resolve, CALL_WAIT_MS).unref() })
+  const answer = await Promise.race([page.result, waited]).catch((error) => {
+    reported()
+    throw error
+  })
+  if (answer !== undefined) {
+    reported()
+    return { status: 'answered', answer }
+  }
+  if (!pages.has(key)) return { status: 'expired' }
+  return { status: page.running ? 'working' : 'waiting' }
+}
+
+/**
+ * Forgets how a question ended, for when that no longer matters.
+ *
+ * @param {string} key - The question key.
+ * @returns {void}
+ */
+export function forgetAnswer (key) {
+  unreported.delete(key)
+}
+
+/**
+ * @param {string} key - The question key.
+ * @param {{ answer?: unknown, error?: Error }} outcome - How the page ended.
+ * @param {number} ms - How long to keep it for the next call.
+ * @returns {void}
+ */
+function keep (key, outcome, ms) {
+  unreported.set(key, outcome)
+  setTimeout(() => { if (unreported.get(key) === outcome) unreported.delete(key) }, ms).unref()
+}
+
+/**
+ * Serves a question on a random local port and opens it in the browser.
+ *
+ * @template T
+ * @param {Question<T>} question - What to ask.
+ * @param {Page} page - The page's state, kept up to date here.
+ * @returns {Promise<T | undefined>} The answer, or undefined if the user never gave one.
+ */
+async function servePage (question, page) {
+  let body = await question.prepare()
+  const path = `/${randomBytes(32).toString('base64url')}`
+  const server = createServer()
+  let origin
+  let isSeen = false
+  /** @type {NodeJS.Timeout | undefined} */
+  let timer
+  /** @type {{ status: number, html: string } | undefined} */
+  let ending
+
+  /** @type {Promise<T | undefined>} */
+  const result = new Promise((resolve, reject) => {
+    /** Gives the user the full time from now. */
+    function restartTimer () {
+      clearTimeout(timer)
+      const current = timer = setTimeout(async () => {
+        await page.running
+        if (timer === current) resolve(undefined)
+      }, PAGE_TIMEOUT_MS)
+      current.unref()
+    }
+
+    /** @returns {boolean} False when the user has cancelled, so it must not go ahead. */
+    function commit () {
+      if (ending) return false
+      page.isCommitted = true
+      return true
+    }
+
+    /** @param {URLSearchParams} fields */
+    async function submit (fields) {
+      try {
+        const { html, status = 200, answer } = await question.submit(fields, commit)
+        // The user cancelled while it ran.
+        if (ending) {
+          await question.undo?.()
+          return ending
+        }
+        if (answer === undefined) {
+          body = html
+          restartTimer()
+          return { status, html }
+        }
+        ending = { status, html }
+        resolve(answer)
+      } catch (error) {
+        ending ??= { status: 500, html: question.failedHtml(error, !!page.isCommitted) }
+        reject(error)
+      } finally {
+        page.running = undefined
+      }
+      return ending
+    }
+
+    server.on('error', reject)
+    server.on('request', async (req, res) => {
+      // Other websites cannot guess the path. Host and Origin are a second line
+      // against one that points its own domain here or submits the form itself.
+      if (`http://${req.headers.host}` !== origin || req.url !== path) {
+        return reply(res, 404, '<h1>Page not found</h1>')
+      }
+      isSeen = true
+      if (req.method !== 'POST') return reply(res, 200, body)
+      if (req.headers.origin !== origin) return reply(res, 403, '<h1>Request refused</h1>')
+
+      const form = await text(req).catch(() => null)
+      // Cut off on the way, so what the user meant is not known.
+      if (form === null) return
+      const fields = new URLSearchParams(form)
+      if (fields.get('action') === 'cancel') {
+        // Too late once committed: show how it ends.
+        if (!ending && !page.isCommitted) {
+          ending = { status: 200, html: question.cancelledHtml }
+          reject(question.declined)
+        }
+      } else {
+        // One at a time: a form sent twice finds the page ended by the first.
+        while (page.running) await page.running
+        if (!ending) page.running = submit(fields)
+      }
+      const { status, html } = ending ?? await page.running
+      reply(res, status, html)
+    })
+
+    server.listen(0, HOST, () => {
+      origin = `http://${HOST}:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`
+      // The command can also end with an error later, such as when the browser closes.
+      openBrowser(origin + path, () => { if (!isSeen) reject(question.unreachable) })
+    })
+    restartTimer()
+    // Nothing here may keep the process alive once the MCP client is gone.
+    server.unref()
+  })
+
+  return result.finally(() => {
+    // A form can still be on its way. It must not be carried out any more.
+    ending ??= CLOSED
+    server.close()
+  })
+}
+
+/**
+ * Opens a URL in the user's default browser.
+ *
+ * @param {string} url - The URL to open.
+ * @param {() => void} onError - Called when the browser could not be opened.
+ * @returns {void}
+ */
+function openBrowser (url, onError) {
+  const [command, ...args] = BROWSER_COMMANDS[process.platform] ?? ['xdg-open']
+  const child = spawn(command, [...args, url], { stdio: 'ignore', detached: true })
+  child.on('error', onError)
+  child.on('exit', (code) => { if (code) onError() })
+  child.unref()
+}
+
+/**
+ * Sends an HTML page.
+ *
+ * @param {import('node:http').ServerResponse} res - The response to write.
+ * @param {number} status - The HTTP status code.
+ * @param {string} body - The HTML inside `<main>`.
+ * @returns {void}
+ */
+function reply (res, status, body) {
+  res.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+    'Cache-Control': 'no-store',
+    Connection: 'close'
+  })
+  res.end(`<!doctype html>
+<html lang="en">
+<head>
+<title>WDK wallet</title>
+<style>
+:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif }
+main { max-width: 24rem; margin: 12vh auto 0; padding: 0 1.25rem }
+h1 { font-size: 1.5rem; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere }
+label { display: block; margin-top: 1.25rem; font-weight: 600 }
+input, select, button { box-sizing: border-box; width: 100%; margin-top: .375rem; padding: .625rem; font: inherit }
+dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1rem; margin: 1.25rem 0 0 }
+dt { font-weight: 600 }
+dd { margin: 0; overflow-wrap: anywhere }
+dd.code { grid-column: 1 / -1; font: .875rem/1.5 ui-monospace, Menlo, Consolas, monospace }
+pre { margin: 1.25rem 0 0; padding: .75rem; border: 1px solid GrayText; border-radius: .375rem; white-space: pre-wrap; overflow-wrap: anywhere }
+button { margin-top: 1.5rem; border: 1px solid #00785f; border-radius: .375rem; background: #00785f; color: #fff; cursor: pointer }
+button.secondary { margin-top: .625rem; border-color: GrayText; background: none; color: inherit }
+#hint { margin: .25rem 0 0; font-size: .875rem }
+#error, .warning { padding: .625rem; border: 1px solid; border-radius: .375rem; color: light-dark(#b3261e, #ffb4ab) }
+</style>
+</head>
+<body><main>${body}</main></body>
+</html>`)
+}
