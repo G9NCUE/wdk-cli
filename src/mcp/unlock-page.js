@@ -271,23 +271,36 @@ function reply (res, status, body) {
 <style>
 :root {
   color-scheme: light dark;
-  --bg: light-dark(hsl(40 11% 94%), hsl(40 12% 5%));
-  --surface: light-dark(#fff, hsl(30 8% 9%));
-  --field: light-dark(#fff, hsl(24 7% 14%));
-  --border: light-dark(hsl(40 10% 82%), hsl(24 7% 18%));
-  --text: light-dark(hsl(0 0% 9%), #fff);
-  --secondary: light-dark(hsl(37 8% 33%), hsl(37 10% 65%));
+  --bg: hsl(40 12% 5%);
+  --surface: hsl(30 8% 9%);
+  --field: hsl(24 7% 14%);
+  --border: hsl(24 7% 18%);
+  --text: #fff;
+  --secondary: hsl(37 10% 65%);
+  --logo-text: #F2F1EF;
   --accent: hsl(18 100% 50%);
-  --error: light-dark(hsl(0 75% 40%), hsl(0 100% 64%));
+  --error: hsl(0 100% 64%);
   font: 16px/1.5 Inter, system-ui, sans-serif;
   background: var(--bg);
   color: var(--text);
 }
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: hsl(40 11% 94%);
+    --surface: #fff;
+    --field: #fff;
+    --border: hsl(40 10% 82%);
+    --text: hsl(0 0% 9%);
+    --secondary: hsl(37 8% 33%);
+    --logo-text: #171717;
+    --error: hsl(0 75% 40%);
+  }
+}
 body { max-width: 26rem; margin: 10vh auto 0; padding: 0 1.25rem 2rem }
 .logo { display: block; height: 2.5rem; margin: 0 0 1.5rem 1.5rem }
-.logo .tether { fill: light-dark(#171717, #F2F1EF) }
-main { padding: 1.5rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface) }
-h1 { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere }
+.logo .tether { fill: var(--logo-text) }
+main { overflow-wrap: anywhere; padding: 1.5rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface) }
+h1 { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.25 }
 p { color: var(--secondary) }
 p strong { color: var(--text) }
 p:last-child { margin-bottom: 0 }
