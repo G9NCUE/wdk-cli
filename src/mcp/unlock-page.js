@@ -135,8 +135,8 @@ function unlockForm (wallet, error, minutes) {
   const options = SESSION_MINUTES
     .map((m) => `<option value="${m}"${m === minutes ? ' selected' : ''}>${duration(m)}</option>`)
     .join('')
-  return `<h1>Unlock <strong>${wallet}</strong>?</h1>
-<p>An AI app connected to your WDK wallet is asking. ${process.env.WDK_MCP_CONFIRM === 'off' ? 'Until the wallet locks again, the app can send funds and sign with it without asking you.' : 'You will be asked again before it sends or signs anything.'}</p>
+  return `<h1>Unlock wallet?</h1>
+<p>An AI app is asking to unlock your WDK wallet <strong>${wallet}</strong>. ${process.env.WDK_MCP_CONFIRM === 'off' ? 'Until the wallet locks again, the app can send funds and sign with it without asking you.' : 'You will be asked again before it sends or signs anything.'}</p>
 <form method="post">
 ${error ? `<p id="error">${error}</p>` : ''}
 <label for="passphrase">Passphrase</label>

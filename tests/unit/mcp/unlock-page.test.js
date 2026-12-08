@@ -111,7 +111,7 @@ describe('requestUnlock', () => {
     const url = await opened
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[\w-]{43}$/)
     const { body } = await visit(url)
-    expect(body).toContain('Unlock <strong>main</strong>?')
+    expect(body).toContain('unlock your WDK wallet <strong>main</strong>')
     expect(body).toContain('<form method="post">')
     expect(body).toMatch(/<input [^>]*name="passphrase" type="password"/)
     expect(body).toContain('name="minutes"')
@@ -256,7 +256,7 @@ describe('requestUnlock', () => {
     await expect(savings).resolves.toMatchObject({ wallet: 'savings', unlocked: true })
     expect(daemonClient.requireUnlocked).toHaveBeenCalledWith('savings')
     expect(daemonClient.unlockWallet).toHaveBeenCalledWith('savings', 'p', 5)
-    expect((await visit(mainUrl)).body).toContain('Unlock <strong>main</strong>?')
+    expect((await visit(mainUrl)).body).toContain('unlock your WDK wallet <strong>main</strong>')
   })
 
   describe('when the user takes longer than one call waits', () => {

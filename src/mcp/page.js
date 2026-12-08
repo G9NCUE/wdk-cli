@@ -309,7 +309,6 @@ body { max-width: 26rem; margin: 10vh auto 0; padding: 0 1.25rem 2rem }
 .logo .tether { fill: light-dark(#171717, #F2F1EF) }
 main { overflow-wrap: anywhere; padding: 1.5rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface) }
 h1 { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.25 }
-h1 strong { color: var(--accent) }
 p { color: var(--secondary) }
 p strong { color: var(--text) }
 p:last-child { margin-bottom: 0 }
