@@ -286,11 +286,7 @@ async function confirm ({ tool, input, identity, run, describe }, signal) {
     cancelledHtml: '<h1>Cancelled</h1><p>Nothing was done. You can close this tab.</p>',
     failedHtml: (error, isCommitted) =>
       `<h1>Something went wrong</h1><p>${escapeHtml(error.message)}${isCommitted ? '' : ' Nothing was done.'}</p>`,
-    declined: new WdkCliError(
-      before ? `The user declined to do it again. ${doneAt(before)}` : 'The user declined.',
-      ErrorCode.USER_DECLINED,
-      'Do not ask again unless the user tells you to.'
-    ),
+    declined: before ? `The user declined to do it again. ${doneAt(before)}` : 'The user declined.',
     unreachable: new WdkCliError(
       'Could not open a browser to ask the user. Nothing was done.',
       ErrorCode.USER_UNREACHABLE,

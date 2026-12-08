@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { text } from 'node:stream/consumers'
-import { WdkCliError } from '../errors/index.js'
+import { WdkCliError, ErrorCode } from '../errors/index.js'
 import { LOGO } from './logo.js'
 
 const HOST = '127.0.0.1'
@@ -47,7 +47,7 @@ const BROWSER_COMMANDS = {
  * @property {boolean} [keepAnswer] - Whether an answer that no call was waiting for is kept for the next one.
  * @property {string} cancelledHtml - Shown once the user has cancelled.
  * @property {(error: Error, isCommitted: boolean) => string} failedHtml - Shown when submitting failed for good.
- * @property {Error} declined - Reported when the user cancels.
+ * @property {string} declined - What to report when the user cancels.
  * @property {Error} unreachable - Reported when no browser could be opened.
  */
 
@@ -86,7 +86,7 @@ const unreported = new Map()
  * @param {Question<T>} question - What to ask.
  * @param {AbortSignal} [signal] - Aborted when the client gives up on the call, which then no longer counts as having heard the outcome.
  * @returns {Promise<Reply<T>>} The answer, or why there is none yet: the user has not answered (`waiting`), their answer is being carried out (`working`), or the page closed without one (`expired`). `isLate` marks an answer to an earlier call.
- * @throws {Error} The question's `declined` or `unreachable` error, or whatever preparing or submitting it threw.
+ * @throws {Error} USER_DECLINED with the question's `declined` message, its `unreachable` error, or whatever preparing or submitting it threw.
  */
 export async function askUser (question, signal) {
   const { key } = question
@@ -227,7 +227,7 @@ async function servePage (question, page) {
         // Too late once committed: show how it ends.
         if (!ending && !page.isCommitted) {
           ending = { status: 200, html: question.cancelledHtml }
-          reject(question.declined)
+          reject(new WdkCliError(question.declined, ErrorCode.USER_DECLINED, 'Do not ask again unless the user tells you to.'))
         }
       } else {
         // One at a time: a form sent twice finds the page ended by the first.

@@ -41,7 +41,7 @@ let daemonStart
  * @throws {WdkCliError} MISSING_CONFIG when no wallet is given and there is no default.
  * @throws {WdkCliError} KEY_NOT_FOUND when the wallet does not exist.
  * @throws {WdkCliError} USER_DECLINED when the user declines.
- * @throws {WdkCliError} WALLET_LOCKED when no browser could be opened to ask them.
+ * @throws {WdkCliError} USER_UNREACHABLE when no browser could be opened to ask them.
  */
 export async function requestUnlock (wallet, signal) {
   const name = wallet || configService.getDefaultWallet()
@@ -61,14 +61,10 @@ export async function requestUnlock (wallet, signal) {
     undo: () => daemonClient.lockWallet(name),
     cancelledHtml: '<h1>Wallet not unlocked</h1><p>You can close this tab.</p>',
     failedHtml: () => '<h1>Wallet not unlocked</h1><p>Something went wrong. The AI app has the details.</p>',
-    declined: new WdkCliError(
-      `The user declined to unlock '${name}'.`,
-      ErrorCode.USER_DECLINED,
-      'Do not ask again unless the user tells you to.'
-    ),
+    declined: `The user declined to unlock '${name}'.`,
     unreachable: new WdkCliError(
       `Could not open a browser to unlock '${name}'.`,
-      ErrorCode.WALLET_LOCKED,
+      ErrorCode.USER_UNREACHABLE,
       `Ask the user to run in a terminal: wdk wallet unlock --name ${name}`
     )
   }, signal)
