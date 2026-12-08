@@ -44,12 +44,13 @@ See the [WDK CLI documentation](https://docs.wdk.tether.io/cli/).
 **wdk-cli** (CLI):
 - Commands that take a passphrase handle the seed in the CLI process, e.g. `wallet unlock` and `wallet export` decrypt it
 - Parses user commands, sends requests to daemon, formats and displays results
-- Only interface for passphrase-protected operations: unlock wallet, export seed, delete wallet
+- Only interface for creating, importing, exporting and deleting wallets
 
 **wdk-mcp** (MCP Server):
 - Thin client — no crypto, no keys
 - Exposes structured wallet tools to AI agents via [Model Context Protocol](https://modelcontextprotocol.io/)
 - Routes all operations through the daemon
+- `unlock_wallet` opens a page on `127.0.0.1` in the user's browser. The passphrase goes from that page to the daemon, never through the AI app
 
 ## Features
 
@@ -743,6 +744,7 @@ Setup auto-detects the Node.js path, validates the MCP server, and writes the co
 | `get_networks` | `testnet?`, `mainnet?` | List all supported blockchain networks |
 | `list_tokens` | `network?` | List registered tokens (omit network for every network) |
 | `get_token` | `network`, `token` | Get a single registered token entry (symbol, decimals, address, provider mappings) |
+| `unlock_wallet` | `wallet?` | Ask the user to unlock a wallet on a page in their browser, where they type the passphrase and choose the session length |
 | `get_address` | `network?`, `index?`, `testnet?`, `wallet?` | Get wallet address (omit network for all) |
 | `get_balance` | `network?`, `token?`, `index?`, `testnet?`, `wallet?` | Get balance with USD values (omit network for all). `token` is a registered ticker. |
 | `get_history` | `network`, `token?`, `limit?`, `index?`, `fromDate?`, `toDate?`, `wallet?` | Transaction history (requires indexer API) |
@@ -770,7 +772,7 @@ All wallet-dependent tools accept an optional `wallet` parameter (uses default w
 
 These confirmations are instructions to the agent. The server doesn't enforce them.
 
-None of these tools lets the model run shell commands, browse the filesystem or read seed material.
+None of these tools lets the model run shell commands, browse the filesystem, or read a passphrase or seed material.
 
 ### CLI — for local AI agents
 
@@ -791,6 +793,8 @@ Create and unlock wallets first:
 wdk wallet create --name default --words 24
 wdk wallet unlock --name default --ttl 30
 ```
+
+Over MCP you can skip the second command: the agent calls `unlock_wallet` when it needs the wallet, and you unlock it in your browser. That needs a browser on the machine running `wdk-mcp`.
 
 Neither mode contains the agent: while a wallet is unlocked, the agent can spend from it and sign with it. See [Trust model](#trust-model).
 
