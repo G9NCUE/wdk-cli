@@ -88,6 +88,16 @@ async function loadWalletManager (moduleSpec) {
 }
 
 /**
+ * Returns the configuration a network's wallet module is created with.
+ *
+ * @param {string} network - The network name.
+ * @returns {Record<string, any>} The module configuration.
+ */
+export function getSdkConfig (network) {
+  return configService.get(`networks.${network}`) || CONFIG_DEFAULTS.networks?.[network] || {}
+}
+
+/**
  * Holds the in-memory WDK instance and caches per-network wallet accounts.
  */
 export class WdkService {
@@ -130,11 +140,7 @@ export class WdkService {
     const networkConfig = getNetworkConfig(network)
     const WalletManager = await loadWalletManager(networkConfig.module)
 
-    const networkDefaults = CONFIG_DEFAULTS.networks || {}
-    const fromService = configService.get(`networks.${network}`)
-    const sdkConfig = fromService || networkDefaults[network] || {}
-
-    this.wdk.registerWallet(network, WalletManager, sdkConfig)
+    this.wdk.registerWallet(network, WalletManager, getSdkConfig(network))
     this.registeredNetworks.add(network)
   }
 

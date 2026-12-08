@@ -47,11 +47,22 @@ jest.unstable_mockModule('../../../src/config/constants.js', () => ({
   getWalletPath: (name) => join(tempDir, 'wallets', name, 'seed.enc')
 }))
 
+const account = {
+  getAddress: async () => '0x0F46D1988CDDB77Db96Fc548ae8E6D7642a60bC6',
+  quoteSendTransaction: jest.fn(),
+  sendTransaction: jest.fn(async () => ({ hash: '0xabc', fee: 1n })),
+  transfer: jest.fn(async () => ({ hash: '0xdef', fee: 1n }))
+}
+/** @type {Record<string, unknown>} */
+let sdkConfig = {}
+
 jest.unstable_mockModule('../../../src/services/wdk-service.js', () => ({
   WdkService: class {
     createInstance () {}
     dispose () {}
-  }
+    async getAccount () { return account }
+  },
+  getSdkConfig: () => sdkConfig
 }))
 
 const { WalletDaemon } = await import('../../../src/daemon/server.js')
@@ -238,5 +249,65 @@ describe('the daemon IPC endpoint', () => {
     })
 
     expect(reply.ok).toBe(false)
+  })
+})
+
+describe('the fee limit on a send of the native coin', () => {
+  const request = { action: 'send', wallet: 'fees', network: 'ethereum', to: '0x891A8C100b681E7C3b9f1d882748C14695120245', amount: '1000' }
+
+  beforeAll(async () => {
+    writeWallet('fees')
+    await send({ action: 'unlock_wallet', wallet: 'fees', passphrase: PASSPHRASE })
+  })
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    sdkConfig = { transferMaxFee: 5000 }
+  })
+
+  it('sends when the fee is at the limit', async () => {
+    account.quoteSendTransaction.mockResolvedValue({ fee: 5000n })
+
+    const reply = await send(request)
+
+    expect(reply.ok).toBe(true)
+    expect(account.sendTransaction).toHaveBeenCalledWith({ to: request.to, value: 1000n })
+  })
+
+  it('sends nothing when the fee is above the limit', async () => {
+    account.quoteSendTransaction.mockResolvedValue({ fee: 5001n })
+
+    const reply = await send(request)
+
+    expect(reply).toMatchObject({ ok: false, code: 'TRANSACTION_FAILED' })
+    expect(reply.error).toContain('0.000000000000005001 ETH')
+    expect(reply.suggestion).toContain('--key transferMaxFee')
+    expect(account.sendTransaction).not.toHaveBeenCalled()
+  })
+
+  it('names no coin for a smart account, which pays in another token', async () => {
+    sdkConfig = { transferMaxFee: 5000, paymasterToken: { address: '0xdAC17F958D2ee523a2206206994597C13D831ec7' } }
+    account.quoteSendTransaction.mockResolvedValue({ fee: 5001n })
+
+    const reply = await send(request)
+
+    expect(reply.error).toContain('5001 base units of the fee token')
+    expect(reply.error).not.toContain('ETH')
+  })
+
+  it('leaves the check to the wallet module when that has its own limit', async () => {
+    sdkConfig = { transferMaxFee: 5000, transactionMaxFee: 9000 }
+
+    const reply = await send(request)
+
+    expect(reply.ok).toBe(true)
+    expect(account.quoteSendTransaction).not.toHaveBeenCalled()
+  })
+
+  it('does not quote a token transfer, which the wallet module limits itself', async () => {
+    const reply = await send({ ...request, token: '0xdAC17F958D2ee523a2206206994597C13D831ec7' })
+
+    expect(reply.ok).toBe(true)
+    expect(account.quoteSendTransaction).not.toHaveBeenCalled()
   })
 })

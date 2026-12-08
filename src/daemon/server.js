@@ -27,7 +27,7 @@ import {
 } from '../config/constants.js'
 import { configService } from '../services/config-service.js'
 import { deriveKey, decryptWithKey } from '@tetherto/wdk-utils'
-import { WdkService } from '../services/wdk-service.js'
+import { WdkService, getSdkConfig } from '../services/wdk-service.js'
 import { isValidNetwork, getNetworkConfig } from '../config/networks.js'
 import { getTokenByAddress } from '../services/token-service.js'
 import { getMethod, convertMethodArgs, bigintReplacer } from '../services/methods.js'
@@ -75,6 +75,39 @@ function isValidTtl (ttl) {
     Number.isInteger(ttl) &&
     ttl >= 0 &&
     ttl <= MAX_SESSION_TTL_MINUTES
+}
+
+/**
+ * Holds a send of the native coin to the network's fee limit for token
+ * transfers. The wallet modules check `transferMaxFee` for token transfers
+ * only. Their limit for everything else, `transactionMaxFee`, also applies to
+ * swaps and bridges, so the shipped configuration leaves it unset.
+ *
+ * @param {WalletAccount} account - The sending account.
+ * @param {string} network - The network name.
+ * @param {string} to - The recipient.
+ * @param {bigint} amount - The amount in base units.
+ * @returns {Promise<void>}
+ * @throws {WdkCliError} TRANSACTION_FAILED when the fee is above the limit.
+ */
+async function requireFeeWithinCap (account, network, to, amount) {
+  const { transferMaxFee, transactionMaxFee, paymasterToken } = getSdkConfig(network)
+  // With its own limit set, the module checks the fee itself.
+  if (transferMaxFee === undefined || transactionMaxFee !== undefined) return
+
+  const { fee } = await account.quoteSendTransaction({ to, value: amount })
+  if (fee <= BigInt(transferMaxFee)) return
+
+  const { decimals, nativeSymbol } = getNetworkConfig(network)
+  // A smart account pays its fee in the paymaster token, not the native coin.
+  const show = (/** @type {bigint} */ value) => paymasterToken
+    ? `${value} base units of the fee token`
+    : formatAmount(value, decimals, nativeSymbol)
+  throw new WdkCliError(
+    `Nothing was sent: the network fee is ${show(fee)}, above the limit of ${show(BigInt(transferMaxFee))} on ${network}.`,
+    ErrorCode.TRANSACTION_FAILED,
+    `Try again when the network is less busy, or raise the limit: wdk config set --key transferMaxFee --value <base units> --network ${network}`
+  )
 }
 
 /**
@@ -505,6 +538,7 @@ export class WalletDaemon {
           const account = await wdk.getAccount(req.network, req.index ?? 0)
           const sendAmount = BigInt(req.amount)
 
+          if (!req.token) await requireFeeWithinCap(account, req.network, req.to, sendAmount)
           const result = req.token
             ? await account.transfer({ token: req.token, recipient: req.to, amount: sendAmount })
             : await account.sendTransaction({ to: req.to, value: sendAmount })
