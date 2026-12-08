@@ -104,6 +104,29 @@ itOnPosix('unlocks a wallet from the browser without the client seeing a secret'
   expect(JSON.parse(address.content[0].text).address).toMatch(/^0x[0-9a-fA-F]{40}$/)
 })
 
+itOnPosix('creates a wallet from the browser without the client seeing a secret', async () => {
+  const call = client.callTool({ name: 'create_wallet', arguments: { name: 'w2' } })
+  const url = await openedUrl()
+
+  expect(await submit(url, { passphrase: 'a new passphrase', confirm: 'another one' })).toContain('not the same')
+  const page = await submit(url, { passphrase: 'a new passphrase', confirm: 'a new passphrase' })
+  const words = [...page.matchAll(/<li>(\w+)<\/li>/g)].map(([, word]) => word)
+  expect(words).toHaveLength(12)
+
+  // All of it, so that neither the words nor the passphrase can be in it.
+  expect(JSON.parse((await call).content[0].text)).toEqual({
+    wallet: 'w2',
+    created: true,
+    isDefault: false,
+    message: 'The user has the seed phrase: never ask for it. The wallet is locked. Call unlock_wallet when you need it.'
+  })
+
+  const { wallets } = await cli.json(['wallet', 'list'])
+  expect(wallets).toContainEqual(expect.objectContaining({ name: 'w2', unlocked: false }))
+  const again = await client.callTool({ name: 'create_wallet', arguments: { name: 'w2' } })
+  expect(JSON.parse(again.content[0].text)).toMatchObject({ code: 'WALLET_EXISTS' })
+})
+
 itOnPosix('signs a message only once the user has approved it in the browser', async () => {
   await cli.run(['wallet', 'unlock', '--name', 'w1', '--ttl', '5'], { unlocked: true })
   const call = async (name, args) => JSON.parse((await client.callTool({ name, arguments: { network: 'sepolia', ...args } })).content[0].text)

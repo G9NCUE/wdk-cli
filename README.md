@@ -44,13 +44,14 @@ See the [WDK CLI documentation](https://docs.wdk.tether.io/cli/).
 **wdk-cli** (CLI):
 - Commands that take a passphrase handle the seed in the CLI process, e.g. `wallet unlock` and `wallet export` decrypt it
 - Parses user commands, sends requests to daemon, formats and displays results
-- Only interface for creating, importing, exporting and deleting wallets
+- Only interface for importing, exporting and deleting wallets
 
 **wdk-mcp** (MCP Server):
-- Thin client — no crypto, no keys
+- Thin client — no crypto, no keys, except while `create_wallet` makes a new wallet: it then generates and encrypts the seed as the CLI does
 - Exposes structured wallet tools to AI agents via [Model Context Protocol](https://modelcontextprotocol.io/)
 - Routes all operations through the daemon
 - `unlock_wallet` opens a page on `127.0.0.1` in the user's browser. The passphrase goes from that page to the daemon, never through the AI app
+- `create_wallet` opens such a page too. The user chooses the passphrase and reads the seed phrase there, and neither goes through the AI app
 
 ## Features
 
@@ -745,6 +746,7 @@ Setup auto-detects the Node.js path, validates the MCP server, and writes the co
 | `get_networks` | `testnet?`, `mainnet?` | List all supported blockchain networks |
 | `list_tokens` | `network?` | List registered tokens (omit network for every network) |
 | `get_token` | `network`, `token` | Get a single registered token entry (symbol, decimals, address, provider mappings) |
+| `create_wallet` | `name` | Ask the user to create a wallet on a page in their browser, where they choose the passphrase and are shown the seed phrase |
 | `unlock_wallet` | `wallet?` | Ask the user to unlock a wallet on a page in their browser, where they type the passphrase and choose the session length |
 | `get_address` | `network?`, `index?`, `testnet?`, `wallet?` | Get wallet address (omit network for all) |
 | `get_balance` | `network?`, `token?`, `index?`, `testnet?`, `wallet?` | Get balance with USD values (omit network for all). `token` is a registered ticker. |
@@ -793,7 +795,7 @@ wdk wallet create --name default --words 24
 wdk wallet unlock --name default --ttl 30
 ```
 
-Over MCP you can skip the second command: the agent calls `unlock_wallet` when it needs the wallet, and you unlock it in your browser. That needs a browser on the machine running `wdk-mcp`.
+Over MCP you can skip both commands: the agent calls `create_wallet` and `unlock_wallet`, and you do the rest in your browser. That needs a browser on the machine running `wdk-mcp`.
 
 An agent with a shell is not contained: while a wallet is unlocked, it can spend from it and sign with it. Over MCP, the user approves each time, unless `WDK_MCP_CONFIRM` is `off`. See [Trust model](#trust-model).
 
