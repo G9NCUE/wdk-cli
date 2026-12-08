@@ -673,6 +673,7 @@ wdk get balance --network ethereum --json | jq '.balance'
 | Variable | Description |
 |----------|-------------|
 | `WDK_PASSPHRASE` | Wallet passphrase (skip interactive prompt) |
+| `WDK_MCP_CONFIRM` | Set to `off` to let the MCP server spend and sign without asking the user |
 
 ## Security
 
@@ -761,16 +762,14 @@ Setup auto-detects the Node.js path, validates the MCP server, and writes the co
 
 All wallet-dependent tools accept an optional `wallet` parameter (uses default wallet if omitted).
 
-**Important: `send_token`, `swap_token` and `bridge_token` require two calls.** These tools default to `dryRun=true` (preview mode). AI agents must:
-1. Call the tool first to get a preview
-2. Show the preview to the user and wait for confirmation
-3. Call the tool again with `dryRun=false` only after the user confirms
+**The user approves everything that spends or signs.** `send_token`, `swap_token` and `bridge_token` with `dryRun=false`, `sign_message`, and the `write` methods of `call_method` open a page in the user's browser. It shows the recipient, amount and fee, or the exact message or arguments. The server goes ahead only if the user approves there, so the agent doesn't need to ask in the conversation as well.
 
-**Important: `call_method` write methods require user confirmation.** Only methods declared in the catalog are invocable. Methods with kind `write` move funds or mutate on-chain state and have no preview mode — AI agents must show the exact method and args to the user and call `call_method` only after the user explicitly confirms. `read` methods can be called freely.
+- With `dryRun=true`, the default, `send_token`, `swap_token` and `bridge_token` return the amounts and fee, and nothing happens.
+- If the price got noticeably worse while the user was deciding, the page shows the new amounts and asks again.
+- A call waits up to 45 seconds for the user. After that it says what it is waiting for, and the agent calls again with the same arguments to get the result.
+- This needs a browser on the machine running `wdk-mcp`. Without one, these actions are refused.
 
-**Important: `sign_message` requires user confirmation.** Signatures can authorize actions on some chains and there is no preview mode — AI agents must show the exact message to the user and call `sign_message` only after the user explicitly confirms.
-
-These confirmations are instructions to the agent. The server doesn't enforce them.
+For a wallet that has to work unattended, set `WDK_MCP_CONFIRM=off` in the environment of `wdk-mcp`. The agent can then spend and sign without asking anyone, so keep only what you can afford to lose in that wallet. Only the MCP server asks: an agent that can run `wdk` in a shell is not stopped by this.
 
 None of these tools lets the model run shell commands, browse the filesystem, or read a passphrase or seed material.
 
@@ -796,7 +795,7 @@ wdk wallet unlock --name default --ttl 30
 
 Over MCP you can skip the second command: the agent calls `unlock_wallet` when it needs the wallet, and you unlock it in your browser. That needs a browser on the machine running `wdk-mcp`.
 
-Neither mode contains the agent: while a wallet is unlocked, the agent can spend from it and sign with it. See [Trust model](#trust-model).
+An agent with a shell is not contained: while a wallet is unlocked, it can spend from it and sign with it. Over MCP, the user approves each time, unless `WDK_MCP_CONFIRM` is `off`. See [Trust model](#trust-model).
 
 ## Development
 

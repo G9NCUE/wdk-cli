@@ -156,22 +156,6 @@ describe('requestUnlock', () => {
     expect(daemonClient.unlockWallet).not.toHaveBeenCalled()
   })
 
-  it('starts the daemon once when Unlock is pressed twice', async () => {
-    let started
-    daemonClient.ensureRunning.mockReturnValue(new Promise((resolve) => { started = resolve }))
-    const result = ask()
-    const url = await opened
-
-    const clicks = [visit(url, { passphrase: 'p', minutes: '5' }), visit(url, { passphrase: 'p', minutes: '5' })]
-    // Answered after both submissions, which are waiting for the daemon by now.
-    await visit(url)
-    started()
-
-    for (const page of await Promise.all(clicks)) expect(page.body).toContain('Wallet unlocked')
-    expect(daemonClient.ensureRunning).toHaveBeenCalledTimes(1)
-    await expect(result).resolves.toMatchObject({ unlocked: true })
-  })
-
   it('reports a daemon failure without showing it on the page', async () => {
     daemonClient.ensureRunning.mockRejectedValue(new Error('Failed to start wallet daemon'))
     const result = ask()
@@ -205,10 +189,43 @@ describe('requestUnlock', () => {
     breakBrowser()
 
     await expect(result).rejects.toMatchObject({
-      code: ErrorCode.WALLET_LOCKED,
+      code: ErrorCode.USER_UNREACHABLE,
       message: "Could not open a browser to unlock 'main'.",
       suggestion: 'Ask the user to run in a terminal: wdk wallet unlock --name main'
     })
+  })
+
+  it('tries a corrected passphrase that is sent while the wrong one is checked', async () => {
+    let refuse
+    daemonClient.unlockWallet.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = () => reject(new WdkCliError('wrong', ErrorCode.WRONG_PASSPHRASE)) }))
+    const result = ask()
+    const url = await opened
+
+    const wrong = visit(url, { passphrase: 'typo', minutes: '5' })
+    while (!daemonClient.unlockWallet.mock.calls.length) await visit(url)
+    const right = visit(url, { passphrase: 'right', minutes: '5' })
+    await visit(url)
+    refuse()
+
+    expect((await wrong).body).toContain('Incorrect passphrase')
+    expect((await right).body).toContain('Wallet unlocked')
+    await expect(result).resolves.toMatchObject({ unlocked: true })
+  })
+
+  it('starts the daemon once when two wallets are unlocked at the same time', async () => {
+    let started
+    daemonClient.ensureRunning.mockReturnValue(new Promise((resolve) => { started = resolve }))
+    const results = [ask('main'), ask('savings')]
+    while (spawn.mock.calls.length < 2) await new Promise(setImmediate)
+
+    const urls = spawn.mock.calls.map(([, args]) => args.at(-1))
+    const submitted = urls.map((url) => visit(url, { passphrase: 'p', minutes: '5' }))
+    for (const url of urls) await visit(url)
+    started()
+
+    await Promise.all(submitted)
+    for (const result of results) await expect(result).resolves.toMatchObject({ unlocked: true })
+    expect(daemonClient.ensureRunning).toHaveBeenCalledTimes(1)
   })
 
   it('asks for two wallets at once on separate pages', async () => {

@@ -50,6 +50,7 @@ import { WdkCliError, ErrorCode } from '../errors/index.js'
  * @property {'in' | 'out'} exactSide - Which side the user fixed; the other side is estimated.
  * @property {string} payFormatted - Human-readable amount paid (estimated when exact-out).
  * @property {string} receiveFormatted - Human-readable amount received (estimated when exact-in).
+ * @property {string} inputAmount - The paid amount in base units; `0` when an exact-out quote does not give it.
  * @property {string} outputAmount - The received amount in base units.
  * @property {number} [receiveUsd] - Approximate USD value of the received amount.
  * @property {unknown} fees - The winning quote's fee breakdown.
@@ -177,6 +178,7 @@ export async function previewSwap (input) {
     exactSide,
     payFormatted: formatAmount(payRaw, from.decimals, from.symbol),
     receiveFormatted: formatAmount(receiveRaw, to.decimals, to.symbol),
+    inputAmount: payRaw.toString(),
     outputAmount: quote.outputAmount,
     receiveUsd,
     fees: quote.fees,

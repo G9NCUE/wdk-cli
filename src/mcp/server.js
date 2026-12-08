@@ -21,14 +21,15 @@ import { listNetworks } from '../actions/networks.js'
 import { getBalance, getAllBalances } from '../actions/balance.js'
 import { getAddress, getAllAddresses } from '../actions/address.js'
 import { getHistory } from '../actions/history.js'
-import { previewSend, executeSend } from '../actions/send.js'
-import { signMessage, verifyMessage } from '../actions/message.js'
+import { previewSend } from '../actions/send.js'
+import { verifyMessage } from '../actions/message.js'
 import { getTransaction, FINALITY_TARGETS } from '../actions/transaction.js'
-import { previewSwap, executeSwap } from '../actions/swap.js'
+import { previewSwap } from '../actions/swap.js'
 import { createRampUrl } from '../actions/ramp.js'
 import { listTokens, getToken } from '../actions/token.js'
-import { listMethods, listAllMethods, callMethod } from '../actions/method.js'
+import { listMethods, listAllMethods } from '../actions/method.js'
 import { resolveTokenIdentifier, toBaseUnits } from '../services/token-service.js'
+import { confirmMessage, confirmMethod, confirmSend, confirmSwap } from './confirm-page.js'
 import { requestUnlock } from './unlock-page.js'
 
 /** @typedef {{ content: { type: 'text', text: string }[], isError?: boolean }} ToolResult */
@@ -138,9 +139,9 @@ export async function startMcpServer () {
         wallet: z.string().optional().describe('Wallet name (uses default wallet if omitted)')
       }
     },
-    async ({ wallet }) => {
+    async ({ wallet }, { signal }) => {
       try {
-        return jsonResult(await requestUnlock(wallet))
+        return jsonResult(await requestUnlock(wallet, signal))
       } catch (e) {
         return errorResult(e)
       }
@@ -270,7 +271,7 @@ export async function startMcpServer () {
     'call_method',
     {
       description:
-        'Invoke a declared method of a network\'s wallet module. Use list_methods first to discover names and parameter schemas. IMPORTANT: methods with kind "write" move funds or mutate state — show the exact method and args to the user and only call after they explicitly confirm.',
+        'Invoke a declared method of a network\'s wallet module. Use list_methods first to discover names and parameter schemas. Methods with kind "write" move funds or mutate state: the user is asked to approve them on a page in their browser, so do not ask in the conversation as well.',
       inputSchema: {
         network: z.string().describe('Network name (e.g. spark)'),
         name: z.string().describe('Method name (e.g. claimStaticDeposit)'),
@@ -284,9 +285,9 @@ export async function startMcpServer () {
         wallet: z.string().optional().describe('Wallet name (uses default wallet if omitted)')
       }
     },
-    async ({ network, name, args, index, wallet }) => {
+    async ({ network, name, args, index, wallet }, { signal }) => {
       try {
-        const result = await callMethod({ network, name, args, index, wallet })
+        const result = await confirmMethod({ network, name, args, index, wallet }, signal)
         return jsonResult(result)
       } catch (e) {
         return errorResult(e)
@@ -298,7 +299,7 @@ export async function startMcpServer () {
     'send_token',
     {
       description:
-        'Send native tokens or ERC-20/SPL tokens. IMPORTANT: Always call with dryRun=true first to preview fees and amounts, show the preview to the user, and only call again with dryRun=false after user confirms.',
+        'Send native tokens or ERC-20/SPL tokens. With dryRun=false, the user is shown the recipient, amount and fee on a page in their browser, and it is sent only if they approve there, so do not ask in the conversation as well.',
       inputSchema: {
         to: z.string().describe('Recipient address'),
         amount: z.string().describe('Amount value (decimal by default, e.g. "1.5")'),
@@ -320,7 +321,7 @@ export async function startMcpServer () {
         wallet: z.string().optional().describe('Wallet name (uses default wallet if omitted)')
       }
     },
-    async ({ to, amount, baseUnits, network, token, index, dryRun, wallet }) => {
+    async ({ to, amount, baseUnits, network, token, index, dryRun, wallet }, { signal }) => {
       try {
         let tokenArg
         if (token) {
@@ -350,7 +351,7 @@ export async function startMcpServer () {
               'This is a dry-run preview. Call send_token again with dryRun=false to execute.'
           })
         }
-        const result = await executeSend(sendInput)
+        const result = await confirmSend(sendInput, signal)
         return jsonResult({ success: true, ...result })
       } catch (e) {
         return errorResult(e)
@@ -362,17 +363,17 @@ export async function startMcpServer () {
     'sign_message',
     {
       description:
-        'Sign an arbitrary message with the wallet account\'s private key. IMPORTANT: signatures can authorize actions on some chains — show the exact message to the user and only call after they explicitly confirm.',
+        'Sign an arbitrary message with the wallet account\'s private key. The user is shown the exact message on a page in their browser, and it is signed only if they approve there, so do not ask in the conversation as well.',
       inputSchema: {
         network: z.string().describe('Network name (e.g. ethereum, bitcoin)'),
-        message: z.string().describe('Message to sign'),
+        message: z.string().min(1).describe('Message to sign'),
         index: z.number().optional().default(0).describe('Account index (default: 0)'),
         wallet: z.string().optional().describe('Wallet name (uses default wallet if omitted)')
       }
     },
-    async ({ network, message, index, wallet }) => {
+    async ({ network, message, index, wallet }, { signal }) => {
       try {
-        const result = await signMessage({ network, message, index, wallet })
+        const result = await confirmMessage({ network, message, index, wallet }, signal)
         return jsonResult(result)
       } catch (e) {
         return errorResult(e)
@@ -384,7 +385,7 @@ export async function startMcpServer () {
     'swap_token',
     {
       description:
-        'Swap one token for another on the same chain (or cross-chain when toNetwork is set) via the best available protocol. IMPORTANT: Always call with dryRun=true first to preview the route and amounts, show it to the user, and only call again with dryRun=false after the user confirms.',
+        'Swap one token for another on the same chain (or cross-chain when toNetwork is set) via the best available protocol. With dryRun=false, the user is shown the route and amounts on a page in their browser, and it happens only if they approve there, so do not ask in the conversation as well.',
       inputSchema: {
         network: z.string().describe('Source network name (e.g. ethereum)'),
         fromToken: z.string().describe('Token to sell (e.g. usdt). Use the token tool to list available ones.'),
@@ -412,7 +413,7 @@ export async function startMcpServer () {
         wallet: z.string().optional().describe('Wallet name (uses default wallet if omitted)')
       }
     },
-    async ({ network, fromToken, toToken, toNetwork, amountIn, amountOut, recipient, protocol, index, dryRun, wallet }) => {
+    async ({ network, fromToken, toToken, toNetwork, amountIn, amountOut, recipient, protocol, index, dryRun, wallet }, { signal }) => {
       try {
         const input = {
           kind: /** @type {const} */ ('swap'),
@@ -435,7 +436,7 @@ export async function startMcpServer () {
             message: 'This is a dry-run preview. Call swap_token again with dryRun=false to execute.'
           })
         }
-        const result = await executeSwap(input)
+        const result = await confirmSwap(input, signal)
         return jsonResult({ success: true, ...result })
       } catch (e) {
         return errorResult(e)
@@ -499,7 +500,7 @@ export async function startMcpServer () {
     'bridge_token',
     {
       description:
-        'Bridge a token to another chain (same token, exact-in) via the best available protocol. IMPORTANT: Always call with dryRun=true first to preview the route and amounts, show it to the user, and only call again with dryRun=false after the user confirms.',
+        'Bridge a token to another chain (same token, exact-in) via the best available protocol. With dryRun=false, the user is shown the route and amounts on a page in their browser, and it happens only if they approve there, so do not ask in the conversation as well.',
       inputSchema: {
         network: z.string().describe('Source network name (e.g. ethereum)'),
         token: z.string().describe('Token to bridge (e.g. usdt)'),
@@ -516,7 +517,7 @@ export async function startMcpServer () {
         wallet: z.string().optional().describe('Wallet name (uses default wallet if omitted)')
       }
     },
-    async ({ network, token, toNetwork, amount, recipient, protocol, index, dryRun, wallet }) => {
+    async ({ network, token, toNetwork, amount, recipient, protocol, index, dryRun, wallet }, { signal }) => {
       try {
         const input = {
           kind: /** @type {const} */ ('bridge'),
@@ -538,7 +539,7 @@ export async function startMcpServer () {
             message: 'This is a dry-run preview. Call bridge_token again with dryRun=false to execute.'
           })
         }
-        const result = await executeSwap(input)
+        const result = await confirmSwap(input, signal)
         return jsonResult({ success: true, ...result })
       } catch (e) {
         return errorResult(e)

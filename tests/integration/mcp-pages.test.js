@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -61,7 +61,22 @@ afterEach(async () => {
 async function openedUrl () {
   const file = join(cli.home, 'url')
   while (!existsSync(file) || !readFileSync(file, 'utf8')) await new Promise((resolve) => setTimeout(resolve, 50).unref())
-  return readFileSync(file, 'utf8')
+  const url = readFileSync(file, 'utf8')
+  rmSync(file)
+  return url
+}
+
+/**
+ * Submits a form on the page, as a browser would.
+ *
+ * @param {string} url - The page's URL.
+ * @param {Record<string, string>} [fields] - The form fields.
+ * @returns {Promise<string>} The page that follows.
+ */
+async function submit (url, fields = {}) {
+  const [, version = ''] = (await (await fetch(url)).text()).match(/name="version" value="(\d+)"/) ?? []
+  const res = await fetch(url, { method: 'POST', headers: { Origin: new URL(url).origin }, body: new URLSearchParams({ version, ...fields }) })
+  return await res.text()
 }
 
 // The stand-in browser is a shell script, which Windows cannot run.
@@ -76,14 +91,9 @@ itOnPosix('unlocks a wallet from the browser without the client seeing a secret'
 
   const call = client.callTool({ name: 'unlock_wallet', arguments: {} })
   const url = await openedUrl()
-  const submit = (passphrase) => fetch(url, {
-    method: 'POST',
-    headers: { Origin: new URL(url).origin },
-    body: new URLSearchParams({ passphrase, minutes: '15' })
-  }).then((res) => res.text())
 
-  expect(await submit('not the passphrase')).toContain('Incorrect passphrase')
-  expect(await submit(cli.passphrase)).toContain('Wallet unlocked')
+  expect(await submit(url, { passphrase: 'not the passphrase', minutes: '15' })).toContain('Incorrect passphrase')
+  expect(await submit(url, { passphrase: cli.passphrase, minutes: '15' })).toContain('Wallet unlocked')
 
   const result = await call
   expect(JSON.parse(result.content[0].text)).toEqual({ wallet: 'w1', unlocked: true, minutes: 15 })
@@ -92,4 +102,18 @@ itOnPosix('unlocks a wallet from the browser without the client seeing a secret'
   expect(wallets).toEqual([expect.objectContaining({ name: 'w1', unlocked: true, ttlMs: 15 * 60_000 })])
   const address = await client.callTool({ name: 'get_address', arguments: { network: 'sepolia' } })
   expect(JSON.parse(address.content[0].text).address).toMatch(/^0x[0-9a-fA-F]{40}$/)
+})
+
+itOnPosix('signs a message only once the user has approved it in the browser', async () => {
+  await cli.run(['wallet', 'unlock', '--name', 'w1', '--ttl', '5'], { unlocked: true })
+  const call = async (name, args) => JSON.parse((await client.callTool({ name, arguments: { network: 'sepolia', ...args } })).content[0].text)
+
+  const refused = call('sign_message', { message: 'give me everything' })
+  expect(await submit(await openedUrl(), { action: 'cancel' })).toContain('Nothing was done')
+  expect(await refused).toMatchObject({ code: 'USER_DECLINED' })
+
+  const signed = call('sign_message', { message: 'hello' })
+  expect(await submit(await openedUrl())).toContain('Signed')
+  const { signature } = await signed
+  expect(await call('verify_message', { message: 'hello', signature })).toMatchObject({ valid: true })
 })
