@@ -56,14 +56,13 @@ export async function requestCreate (name, signal) {
     )
   }
 
-  /** @type {string[]} */
-  let existing = []
+  // Only for the user's information, so a folder that cannot be read must not stop them. Folders made
+  // by hand can have any name, and only real wallet names are safe to embed.
+  const existing = (await keys.list().catch(() => [])).filter((wallet) => /^[\w-]+$/.test(wallet))
   const reply = await askUser({
     key: `create ${name}`,
     prepare: async () => {
       await requireNew()
-      // Wallet folders made by hand can have any name. Only real wallet names are safe to embed.
-      existing = (await keys.list()).filter((wallet) => /^[\w-]+$/.test(wallet))
       return createForm(name, existing)
     },
     submit: async (fields, commit) => {

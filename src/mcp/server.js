@@ -169,7 +169,7 @@ export async function startMcpServer () {
     'list_wallets',
     {
       description:
-        'List wallets with their default flag, lock state and session time. ttlMs and ttlRemaining are in milliseconds and appear only on unlocked wallets; ttlMs 0 means the session does not expire. If a task needs a locked wallet, ask the user to run `wdk wallet unlock --name <name>` in a terminal, and never ask for the passphrase.'
+        'List wallets with their default flag, lock state and session time. ttlMs and ttlRemaining are in milliseconds and appear only on unlocked wallets; ttlMs 0 means the session does not expire. If a task needs a locked wallet, call unlock_wallet, and never ask for the passphrase.'
     },
     async () => {
       try {

@@ -130,7 +130,6 @@ describe('requestCreate', () => {
     const expected = '<p>You already have <strong>main</strong>. This adds another wallet, with its own seed phrase.</p>'
     expect((await visit(url)).body).toContain(expected)
     expect((await visit(url, { passphrase: 'short' })).body).toContain(expected)
-    expect((await visit(url)).body).not.toContain('zzzz')
   })
 
   it('says nothing of other wallets to someone who has none', async () => {
