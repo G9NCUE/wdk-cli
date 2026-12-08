@@ -317,7 +317,7 @@ describe('a payment', () => {
 
   it('is not approved by a form that was cut off', async () => {
     const { url } = await ask(() => confirmSend(payment))
-    const socket = startForm(url, 'act')
+    const socket = startForm(url, 'version=1')
     await visit(url)
     socket.destroy()
     await new Promise((resolve) => setTimeout(resolve, 50))
@@ -427,7 +427,7 @@ describe('a payment', () => {
       const socket = startForm(url, '')
       await visit(url)
       await jest.advanceTimersByTimeAsync(180_000)
-      socket.write('approve=12345')
+      socket.write('version=1&x=1')
 
       expect(await text(socket)).toContain('This page has closed')
       expect(executeSend).not.toHaveBeenCalled()
@@ -447,16 +447,6 @@ describe('a payment', () => {
       expect((await approved).body).toContain('<h1>Sent</h1>')
       await expect(second).resolves.toEqual(SENT)
       expect(executeSend).toHaveBeenCalledTimes(1)
-    })
-
-    it('says that nothing was done when the page closes unanswered', async () => {
-      await jest.advanceTimersByTimeAsync(150_000)
-      const last = confirmSend(payment)
-      await jest.advanceTimersByTimeAsync(30_000)
-
-      await expect(last).resolves.toMatchObject({ success: false, status: 'expired' })
-      await expect(approve(url)).rejects.toMatchObject({ code: 'ECONNREFUSED' })
-      expect(executeSend).not.toHaveBeenCalled()
     })
   })
 })

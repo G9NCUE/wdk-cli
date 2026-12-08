@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { text } from 'node:stream/consumers'
-import { WdkCliError } from '../errors/index.js'
+import { WdkCliError, ErrorCode } from '../errors/index.js'
 import { LOGO } from './logo.js'
 
 const HOST = '127.0.0.1'
@@ -47,7 +47,7 @@ const BROWSER_COMMANDS = {
  * @property {boolean} [keepAnswer] - Whether an answer that no call was waiting for is kept for the next one.
  * @property {string} cancelledHtml - Shown once the user has cancelled.
  * @property {(error: Error, isCommitted: boolean) => string} failedHtml - Shown when submitting failed for good.
- * @property {Error} declined - Reported when the user cancels.
+ * @property {string} declined - What to report when the user cancels.
  * @property {Error} unreachable - Reported when no browser could be opened.
  * @property {ShowLink} [showLink] - Hands the page's link to the user some other way than opening their browser from here, which is then only what is done when this cannot. Only for a page whose link is no use without something the user alone knows.
  */
@@ -94,7 +94,7 @@ const unreported = new Map()
  * @param {Question<T>} question - What to ask.
  * @param {AbortSignal} [signal] - Aborted when the client gives up on the call, which then no longer counts as having heard the outcome.
  * @returns {Promise<Reply<T>>} The answer, or why there is none yet: the user has not answered (`waiting`), their answer is being carried out (`working`), or the page closed without one (`expired`). `isLate` marks an answer to an earlier call.
- * @throws {Error} The question's `declined` or `unreachable` error, or whatever preparing or submitting it threw.
+ * @throws {Error} USER_DECLINED with the question's `declined` message, its `unreachable` error, or whatever preparing or submitting it threw.
  */
 export async function askUser (question, signal) {
   const { key } = question
@@ -195,7 +195,7 @@ async function servePage (question, page) {
     function decline () {
       if (ending || page.isCommitted) return
       ending = { status: 200, html: question.cancelledHtml }
-      reject(question.declined)
+      reject(new WdkCliError(question.declined, ErrorCode.USER_DECLINED, 'Do not ask again unless the user tells you to.'))
     }
 
     /** @param {URLSearchParams} fields */
@@ -255,7 +255,6 @@ async function servePage (question, page) {
       const open = () => openBrowser(origin + path, () => { if (!isSeen) reject(question.unreachable) })
       if (!question.showLink) return open()
       question.showLink(origin + path, closed).then((outcome) => {
-        // The page may have closed while the user was being asked.
         // The page may have closed while the user was being asked.
         if (ending) return
         if (outcome === 'unavailable') open()

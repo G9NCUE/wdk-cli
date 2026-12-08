@@ -129,8 +129,8 @@ describe('requestCreate', () => {
     expect(seedPhrase.split(' ')).toHaveLength(12)
     expect(body).toContain(seedPhrase.split(' ').map((word) => `<li>${word}</li>`).join(''))
 
-    // All of it, so that neither the words nor the passphrase can be in it.
     expect(defaultWallet).toBe('trip')
+    // All of it, so that neither the words nor the passphrase can be in it.
     await expect(result).resolves.toEqual({
       wallet: 'trip',
       created: true,

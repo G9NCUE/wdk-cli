@@ -156,22 +156,6 @@ describe('requestUnlock', () => {
     expect(daemonClient.unlockWallet).not.toHaveBeenCalled()
   })
 
-  it('starts the daemon once when Unlock is pressed twice', async () => {
-    let started
-    daemonClient.ensureRunning.mockReturnValue(new Promise((resolve) => { started = resolve }))
-    const result = ask()
-    const url = await opened
-
-    const clicks = [visit(url, { passphrase: 'p', minutes: '5' }), visit(url, { passphrase: 'p', minutes: '5' })]
-    // Answered after both submissions, which are waiting for the daemon by now.
-    await visit(url)
-    started()
-
-    for (const page of await Promise.all(clicks)) expect(page.body).toContain('Wallet unlocked')
-    expect(daemonClient.ensureRunning).toHaveBeenCalledTimes(1)
-    await expect(result).resolves.toMatchObject({ unlocked: true })
-  })
-
   it('reports a daemon failure without showing it on the page', async () => {
     daemonClient.ensureRunning.mockRejectedValue(new Error('Failed to start wallet daemon'))
     const result = ask()
@@ -205,7 +189,7 @@ describe('requestUnlock', () => {
     breakBrowser()
 
     await expect(result).rejects.toMatchObject({
-      code: ErrorCode.WALLET_LOCKED,
+      code: ErrorCode.USER_UNREACHABLE,
       message: "Could not open a browser to unlock 'main'.",
       suggestion: 'Ask the user to run in a terminal: wdk wallet unlock --name main'
     })

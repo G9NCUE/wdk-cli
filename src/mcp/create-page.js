@@ -86,11 +86,7 @@ export async function requestCreate (name, signal) {
     keepAnswer: true,
     cancelledHtml: '<h1>Wallet not created</h1><p>You can close this tab.</p>',
     failedHtml: (_error, isCommitted) => `<h1>Something went wrong</h1><p>${isCommitted ? 'The wallet may or may not have been created.' : 'No wallet was created.'} The AI app has the details.</p>`,
-    declined: new WdkCliError(
-      `The user declined to create '${name}'.`,
-      ErrorCode.USER_DECLINED,
-      'Do not ask again unless the user tells you to.'
-    ),
+    declined: `The user declined to create '${name}'.`,
     unreachable: new WdkCliError(
       `Could not open a browser to create '${name}'.`,
       ErrorCode.USER_UNREACHABLE,
