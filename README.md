@@ -746,6 +746,7 @@ Setup auto-detects the Node.js path, validates the MCP server, and writes the co
 | `get_networks` | `testnet?`, `mainnet?` | List all supported blockchain networks |
 | `list_tokens` | `network?` | List registered tokens (omit network for every network) |
 | `get_token` | `network`, `token` | Get a single registered token entry (symbol, decimals, address, provider mappings) |
+| `list_wallets` | none | List wallets with their default flag, lock state and session time |
 | `create_wallet` | `name` | Ask the user to create a wallet on a page in their browser, where they choose the passphrase and are shown the seed phrase |
 | `unlock_wallet` | `wallet?` | Ask the user to unlock a wallet on a page in their browser, where they type the passphrase and choose the session length |
 | `get_address` | `network?`, `index?`, `testnet?`, `wallet?` | Get wallet address (omit network for all) |

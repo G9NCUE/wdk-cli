@@ -30,6 +30,7 @@ import { previewSwap } from '../actions/swap.js'
 import { createRampUrl } from '../actions/ramp.js'
 import { listTokens, getToken } from '../actions/token.js'
 import { listMethods, listAllMethods } from '../actions/method.js'
+import { listWallets } from '../actions/wallet.js'
 import { resolveTokenIdentifier, toBaseUnits } from '../services/token-service.js'
 import { confirmMessage, confirmMethod, confirmSend, confirmSwap } from './confirm-page.js'
 import { requestCreate } from './create-page.js'
@@ -165,10 +166,25 @@ export async function startMcpServer () {
   )
 
   server.registerTool(
+    'list_wallets',
+    {
+      description:
+        'List wallets with their default flag, lock state and session time. ttlMs and ttlRemaining are in milliseconds and appear only on unlocked wallets; ttlMs 0 means the session does not expire. If a task needs a locked wallet, call unlock_wallet, and never ask for the passphrase.'
+    },
+    async () => {
+      try {
+        return jsonResult(await listWallets())
+      } catch (e) {
+        return errorResult(e)
+      }
+    }
+  )
+
+  server.registerTool(
     'create_wallet',
     {
       description:
-        'Ask the user to create a new wallet. Opens a page in their browser where they choose its passphrase and are shown its seed phrase to write down. NEVER ask for a passphrase or a seed phrase in the conversation, and never offer to keep one. The new wallet starts locked.',
+        'Ask the user to create a new wallet. Only when they ask for a new one: to find or use a wallet they have, call list_wallets. Opens a page in their browser where they choose its passphrase and are shown its seed phrase to write down. NEVER ask for a passphrase or a seed phrase in the conversation, and never offer to keep one. The new wallet starts locked.',
       inputSchema: {
         name: z.string().describe('Name for the new wallet: letters, digits, hyphens and underscores only')
       }

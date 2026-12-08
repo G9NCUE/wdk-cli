@@ -531,7 +531,14 @@ export class DaemonClient {
     }
     const keyService = new KeyService(new WalletKeyring())
     if (!(await keyService.hasKey(resolved))) {
-      throw new WdkCliError(`Wallet '${resolved}' not found.`, ErrorCode.KEY_NOT_FOUND)
+      // Says which wallets there are: an AI app that got the name wrong would otherwise offer to create one.
+      // A folder made by hand can have any name, and one that cannot be read must not hide this error.
+      const names = await keyService.list().then((all) => all.filter((name) => /^[\w-]+$/.test(name)), () => undefined)
+      const fallback = configService.getDefaultWallet()
+      const existing = names?.length
+        ? `Existing wallets: ${names.join(', ')}.${names.includes(fallback) ? ` Leave the name out to use the default one, ${fallback}.` : ''}`
+        : 'There is no wallet yet.'
+      throw new WdkCliError(`Wallet '${resolved}' not found.`, ErrorCode.KEY_NOT_FOUND, names && existing)
     }
     if (!(await this.isWalletUnlocked(resolved))) {
       throw new WdkCliError(

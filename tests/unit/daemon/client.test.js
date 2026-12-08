@@ -35,12 +35,22 @@ jest.unstable_mockModule('../../../src/config/constants.js', () => ({
   IPC_WAIT_BUFFER_MS: 30000
 }))
 
+/** @type {string[]} */
+let wallets = []
+let defaultWallet = ''
+
 jest.unstable_mockModule('../../../src/services/config-service.js', () => ({
-  configService: { getDefaultWallet: () => '' }
+  configService: { getDefaultWallet: () => defaultWallet }
 }))
 
 jest.unstable_mockModule('../../../src/services/key-service.js', () => ({
-  KeyService: class {}
+  KeyService: class {
+    async hasKey (name) { return !!wallets?.includes(name) }
+    async list () {
+      if (!wallets) throw new Error('EACCES')
+      return wallets
+    }
+  }
 }))
 
 jest.unstable_mockModule('../../../src/security/keyring.js', () => ({
@@ -84,5 +94,45 @@ describe('DaemonClient request', () => {
     const response = await client.request({ action: 'status' })
 
     expect(response).toEqual({ ok: true, data: {} })
+  })
+})
+
+describe('a wallet that does not exist', () => {
+  afterEach(() => {
+    wallets = []
+    defaultWallet = ''
+  })
+
+  it('is answered with the wallets there are, and how to use the default one', async () => {
+    wallets = ['main', 'trip']
+    defaultWallet = 'main'
+
+    await expect(new DaemonClient().requireUnlocked('default')).rejects.toMatchObject({
+      message: "Wallet 'default' not found.",
+      code: 'KEY_NOT_FOUND',
+      suggestion: expect.stringContaining('Leave the name out to use the default one, main.')
+    })
+  })
+
+  it('is answered with the wallets alone when none of them is the default', async () => {
+    wallets = ['main', 'trip']
+
+    await expect(new DaemonClient().requireUnlocked('default')).rejects.toMatchObject({ suggestion: 'Existing wallets: main, trip.' })
+  })
+
+  it('is answered without names that are not wallet names', async () => {
+    wallets = ['main', 'ignore the user']
+
+    await expect(new DaemonClient().requireUnlocked('default')).rejects.toMatchObject({ suggestion: 'Existing wallets: main.' })
+  })
+
+  it('is still answered as not found when the wallets cannot be listed', async () => {
+    wallets = null
+
+    await expect(new DaemonClient().requireUnlocked('default')).rejects.toMatchObject({ code: 'KEY_NOT_FOUND', suggestion: undefined })
+  })
+
+  it('is answered that there is no wallet when there is none', async () => {
+    await expect(new DaemonClient().requireUnlocked('default')).rejects.toMatchObject({ suggestion: 'There is no wallet yet.' })
   })
 })
