@@ -285,7 +285,7 @@ describe('the fee limit on a send of the native coin', () => {
     const reply = await send(request)
 
     expect(reply).toMatchObject({ ok: false, code: 'TRANSACTION_FAILED' })
-    expect(reply.error).toMatch(/fee is 0\.0060* ETH, above the limit of 0\.0050* ETH on ethereum/)
+    expect(reply.error).toContain('the network fee is 0.006 ETH, above the limit of 0.005 ETH on ethereum')
     expect(reply.suggestion).toContain('--key transferMaxFee')
     expect(account.sendTransaction).not.toHaveBeenCalled()
   })
@@ -298,6 +298,25 @@ describe('the fee limit on a send of the native coin', () => {
 
     expect(reply.error).toContain('6000000000000000 base units of the fee token')
     expect(reply.error).not.toContain('ETH')
+  })
+
+  it('names the native coin for a smart account told to pay in it', async () => {
+    sdkConfig = { transferMaxFee: 5000000000000000, paymasterToken: { address: '0xdAC17F958D2ee523a2206206994597C13D831ec7' }, useNativeCoins: true }
+    account.quoteSendTransaction.mockResolvedValue({ fee: 6000000000000000n })
+
+    const reply = await send(request)
+
+    expect(reply.error).toContain('0.006 ETH')
+  })
+
+  it('sends nothing, and says why, when the limit is not a whole number', async () => {
+    sdkConfig = { transferMaxFee: 0.005 }
+
+    const reply = await send(request)
+
+    expect(reply).toMatchObject({ ok: false, code: 'INVALID_CONFIG' })
+    expect(reply.error).toContain('transferMaxFee')
+    expect(account.sendTransaction).not.toHaveBeenCalled()
   })
 
   it('leaves the check to the wallet module when that has its own limit', async () => {

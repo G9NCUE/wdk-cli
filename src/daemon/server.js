@@ -91,17 +91,27 @@ function isValidTtl (ttl) {
  * @throws {WdkCliError} TRANSACTION_FAILED when the fee is above the limit.
  */
 async function requireFeeWithinCap (account, network, to, amount) {
-  const { transferMaxFee, transactionMaxFee, paymasterToken } = getSdkConfig(network)
+  const { transferMaxFee, transactionMaxFee, paymasterToken, useNativeCoins } = getSdkConfig(network)
   // With its own limit set, the module checks the fee itself.
   if (transferMaxFee === undefined || transactionMaxFee !== undefined) return
-  const limit = BigInt(/** @type {number | string} */ (transferMaxFee))
+  let limit
+  try {
+    limit = BigInt(/** @type {number | string} */ (transferMaxFee))
+  } catch {
+    throw new WdkCliError(
+      `Nothing was sent: the fee limit of ${network}, transferMaxFee, is not a whole number of base units.`,
+      ErrorCode.INVALID_CONFIG,
+      `Set it again: wdk config set --key transferMaxFee --value <base units> --network ${network}`
+    )
+  }
 
+  // The module quotes the fee again when it sends, so one that rises in between is not caught.
   const { fee } = await account.quoteSendTransaction({ to, value: amount })
   if (fee <= limit) return
 
   const { decimals, nativeSymbol } = getNetworkConfig(network)
-  // A smart account pays its fee in the paymaster token, not the native coin.
-  const show = (/** @type {bigint} */ value) => paymasterToken
+  // A smart account pays its fee in the paymaster token, unless told to use the native coin.
+  const show = (/** @type {bigint} */ value) => paymasterToken && !useNativeCoins
     ? `${value} base units of the fee token`
     : formatAmount(value, decimals, nativeSymbol)
   throw new WdkCliError(
