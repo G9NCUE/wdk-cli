@@ -29,6 +29,7 @@ jest.unstable_mockModule('../../../src/security/keyring.js', () => ({
   WalletKeyring: class {
     async store (seedPhrase, passphrase, name) { stored.set(name, { seedPhrase, passphrase }) }
     async exists (name) { return stored.has(name) }
+    async list () { return [...stored.keys()] }
   }
 }))
 jest.unstable_mockModule('../../../src/services/config-service.js', () => ({
@@ -118,6 +119,24 @@ describe('requestCreate', () => {
 
     expect(body).toContain('wallet named <strong>trip</strong>')
     expect(body.match(/type="password"/g)).toHaveLength(2)
+  })
+
+  it('tells the user which wallets they already have, and leaves out names that are not wallet names', async () => {
+    stored.set('main', { seedPhrase: 'x', passphrase: 'y' })
+    stored.set('<b>zzzz', { seedPhrase: 'x', passphrase: 'y' })
+    ask('trip')
+    const url = await opened
+
+    const expected = '<p>You already have <strong>main</strong>. This adds another wallet, with its own seed phrase.</p>'
+    expect((await visit(url)).body).toContain(expected)
+    expect((await visit(url, { passphrase: 'short' })).body).toContain(expected)
+    expect((await visit(url)).body).not.toContain('zzzz')
+  })
+
+  it('says nothing of other wallets to someone who has none', async () => {
+    ask('trip')
+
+    expect((await visit(await opened)).body).not.toContain('You already have')
   })
 
   it('creates the wallet with the passphrase from the page, and shows the seed phrase there only', async () => {

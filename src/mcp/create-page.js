@@ -56,18 +56,22 @@ export async function requestCreate (name, signal) {
     )
   }
 
+  /** @type {string[]} */
+  let existing = []
   const reply = await askUser({
     key: `create ${name}`,
     prepare: async () => {
       await requireNew()
-      return createForm(name)
+      // Wallet folders made by hand can have any name. Only real wallet names are safe to embed.
+      existing = (await keys.list()).filter((wallet) => /^[\w-]+$/.test(wallet))
+      return createForm(name, existing)
     },
     submit: async (fields, commit) => {
       const passphrase = fields.get('passphrase') ?? ''
       if (passphrase.length < MIN_PASSPHRASE_LENGTH) {
-        return { html: createForm(name, `Use at least ${MIN_PASSPHRASE_LENGTH} characters.`) }
+        return { html: createForm(name, existing, `Use at least ${MIN_PASSPHRASE_LENGTH} characters.`) }
       }
-      if (passphrase !== fields.get('confirm')) return { html: createForm(name, 'The two passphrases are not the same.') }
+      if (passphrase !== fields.get('confirm')) return { html: createForm(name, existing, 'The two passphrases are not the same.') }
       await requireNew()
       if (!commit()) return {}
 
@@ -115,12 +119,14 @@ export async function requestCreate (name, signal) {
 
 /**
  * @param {string} wallet - The wallet name. Safe to embed: names are limited to letters, digits, `-` and `_`.
+ * @param {string[]} existing - The names of the wallets there are already, limited to the same characters.
  * @param {string} [error] - What was wrong with the previous submission.
  * @returns {string} The form's HTML.
  */
-function createForm (wallet, error) {
+function createForm (wallet, existing, error) {
   return `<h1>Create wallet?</h1>
 <p>An AI app is asking to create a new WDK wallet named <strong>${wallet}</strong>. Choose the passphrase that will unlock it.</p>
+${existing.length ? `<p>You already have ${existing.map((name) => `<strong>${name}</strong>`).join(', ')}. This adds another wallet, with its own seed phrase.</p>` : ''}
 <form method="post">
 ${error ? `<p id="error">${error}</p>` : ''}
 <label for="passphrase">Passphrase</label>

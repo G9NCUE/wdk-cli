@@ -184,7 +184,7 @@ export async function startMcpServer () {
     'create_wallet',
     {
       description:
-        'Ask the user to create a new wallet. Opens a page in their browser where they choose its passphrase and are shown its seed phrase to write down. NEVER ask for a passphrase or a seed phrase in the conversation, and never offer to keep one. The new wallet starts locked.',
+        'Ask the user to create a new wallet. Only when they ask for a new one: to find or use a wallet they have, call list_wallets. Opens a page in their browser where they choose its passphrase and are shown its seed phrase to write down. NEVER ask for a passphrase or a seed phrase in the conversation, and never offer to keep one. The new wallet starts locked.',
       inputSchema: {
         name: z.string().describe('Name for the new wallet: letters, digits, hyphens and underscores only')
       }
