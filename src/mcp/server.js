@@ -32,6 +32,7 @@ import { listTokens, getToken } from '../actions/token.js'
 import { listMethods, listAllMethods } from '../actions/method.js'
 import { resolveTokenIdentifier, toBaseUnits } from '../services/token-service.js'
 import { confirmMessage, confirmMethod, confirmSend, confirmSwap } from './confirm-page.js'
+import { requestCreate } from './create-page.js'
 import { PAGE_TIMEOUT_MS } from './page.js'
 import { requestUnlock } from './unlock-page.js'
 
@@ -157,6 +158,24 @@ export async function startMcpServer () {
     async ({ network, token }) => {
       try {
         return jsonResult(getToken({ network, token }))
+      } catch (e) {
+        return errorResult(e)
+      }
+    }
+  )
+
+  server.registerTool(
+    'create_wallet',
+    {
+      description:
+        'Ask the user to create a new wallet. Opens a page in their browser where they choose its passphrase and are shown its seed phrase to write down. NEVER ask for a passphrase or a seed phrase in the conversation, and never offer to keep one. The new wallet starts locked.',
+      inputSchema: {
+        name: z.string().describe('Name for the new wallet: letters, digits, hyphens and underscores only')
+      }
+    },
+    async ({ name }, { signal }) => {
+      try {
+        return jsonResult(await requestCreate(name, signal))
       } catch (e) {
         return errorResult(e)
       }

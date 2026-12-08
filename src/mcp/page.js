@@ -360,6 +360,9 @@ dt { color: var(--secondary) }
 dd { margin: 0; font-weight: 600 }
 dd.code { grid-column: 1 / -1; font: .875rem/1.5 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace }
 pre { margin: 1.25rem 0 0; padding: .75rem; border: 1px solid var(--border); border-radius: .25rem; background: var(--field); font: .875rem/1.5 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap }
+.seed { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: 1.25rem 0 0; padding: 0; list-style-position: inside; font: .875rem/1.5 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace }
+.seed li { padding: .375rem .5rem; border: 1px solid var(--border); border-radius: .25rem; background: var(--field) }
+.seed li::marker { color: var(--secondary) }
 #hint { margin: .25rem 0 0; font-size: .875rem }
 #error, .warning { margin-top: 1.25rem; padding: .625rem .75rem; border: 1px solid; border-radius: .25rem; color: var(--error) }
 </style>
