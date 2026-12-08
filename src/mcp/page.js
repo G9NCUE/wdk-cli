@@ -17,6 +17,7 @@ import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { text } from 'node:stream/consumers'
 import { WdkCliError } from '../errors/index.js'
+import { LOGO } from './logo.js'
 
 const HOST = '127.0.0.1'
 /** How long a page waits for the user. */
@@ -289,22 +290,46 @@ function reply (res, status, body) {
 <head>
 <title>WDK wallet</title>
 <style>
-:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif }
-main { max-width: 24rem; margin: 12vh auto 0; padding: 0 1.25rem; overflow-wrap: anywhere }
-h1 { font-size: 1.5rem; font-weight: 500; line-height: 1.25 }
-label { display: block; margin-top: 1.25rem; font-weight: 600 }
-input, select, button { box-sizing: border-box; width: 100%; margin-top: .375rem; padding: .625rem; font: inherit }
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(hsl(40 11% 94%), hsl(40 12% 5%));
+  --surface: light-dark(#fff, hsl(30 8% 9%));
+  --field: light-dark(#fff, hsl(24 7% 14%));
+  --border: light-dark(hsl(40 10% 82%), hsl(24 7% 18%));
+  --text: light-dark(hsl(0 0% 9%), #fff);
+  --secondary: light-dark(hsl(37 8% 33%), hsl(37 10% 65%));
+  --accent: hsl(18 100% 50%);
+  --error: light-dark(hsl(0 75% 40%), hsl(0 100% 64%));
+  font: 16px/1.5 Inter, system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+body { max-width: 26rem; margin: 10vh auto 0; padding: 0 1.25rem 2rem }
+.logo { display: block; height: 2.5rem; margin: 0 0 1.5rem 1.5rem }
+.logo .tether { fill: light-dark(#171717, #F2F1EF) }
+main { overflow-wrap: anywhere; padding: 1.5rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface) }
+h1 { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.25 }
+h1 strong { color: var(--accent) }
+p { color: var(--secondary) }
+p strong { color: var(--text) }
+p:last-child { margin-bottom: 0 }
+label { display: block; margin-top: 1.25rem; font-size: .875rem; font-weight: 600 }
+input, select, button { box-sizing: border-box; width: 100%; margin-top: .375rem; padding: .625rem .75rem; border-radius: .25rem; font: inherit }
+input, select { border: 1px solid var(--border); background: var(--field); color: var(--text) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+button { margin-top: 1.5rem; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-size: .875rem; font-weight: 600; cursor: pointer }
+button:hover { border-color: hsl(18 100% 45%); background: hsl(18 100% 45%) }
+button.secondary { margin-top: .625rem; border-color: var(--border); background: none; color: var(--text) }
+button.secondary:hover { border-color: var(--secondary); background: none }
 dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1rem; margin: 1.25rem 0 0 }
-dt { font-weight: 600 }
-dd { margin: 0 }
-dd.code { grid-column: 1 / -1; font: .875rem/1.5 ui-monospace, Menlo, Consolas, monospace }
-pre { margin: 1.25rem 0 0; padding: .75rem; border: 1px solid GrayText; border-radius: .375rem; white-space: pre-wrap }
-button { margin-top: 1.5rem; border: 1px solid #00785f; border-radius: .375rem; background: #00785f; color: #fff; cursor: pointer }
-button.secondary { margin-top: .625rem; border-color: GrayText; background: none; color: inherit }
+dt { color: var(--secondary) }
+dd { margin: 0; font-weight: 600 }
+dd.code { grid-column: 1 / -1; font: .875rem/1.5 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace }
+pre { margin: 1.25rem 0 0; padding: .75rem; border: 1px solid var(--border); border-radius: .25rem; background: var(--field); font: .875rem/1.5 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap }
 #hint { margin: .25rem 0 0; font-size: .875rem }
-#error, .warning { padding: .625rem; border: 1px solid; border-radius: .375rem; color: light-dark(#b3261e, #ffb4ab) }
+#error, .warning { margin-top: 1.25rem; padding: .625rem .75rem; border: 1px solid; border-radius: .25rem; color: var(--error) }
 </style>
 </head>
-<body><main>${body}</main></body>
+<body>${LOGO}<main>${body}</main></body>
 </html>`)
 }
