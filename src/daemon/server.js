@@ -27,8 +27,8 @@ import {
 } from '../config/constants.js'
 import { configService } from '../services/config-service.js'
 import { deriveKey, decryptWithKey } from '@tetherto/wdk-utils'
-import { WdkService, getSdkConfig } from '../services/wdk-service.js'
-import { isValidNetwork, getNetworkConfig } from '../config/networks.js'
+import { WdkService } from '../services/wdk-service.js'
+import { isValidNetwork, getNetworkConfig, getSdkConfig } from '../config/networks.js'
 import { getTokenByAddress } from '../services/token-service.js'
 import { getMethod, convertMethodArgs, bigintReplacer } from '../services/methods.js'
 import { quoteBest, executeBest } from '../services/swap-orchestrator.js'
@@ -94,9 +94,10 @@ async function requireFeeWithinCap (account, network, to, amount) {
   const { transferMaxFee, transactionMaxFee, paymasterToken } = getSdkConfig(network)
   // With its own limit set, the module checks the fee itself.
   if (transferMaxFee === undefined || transactionMaxFee !== undefined) return
+  const limit = BigInt(/** @type {number | string} */ (transferMaxFee))
 
   const { fee } = await account.quoteSendTransaction({ to, value: amount })
-  if (fee <= BigInt(transferMaxFee)) return
+  if (fee <= limit) return
 
   const { decimals, nativeSymbol } = getNetworkConfig(network)
   // A smart account pays its fee in the paymaster token, not the native coin.
@@ -104,7 +105,7 @@ async function requireFeeWithinCap (account, network, to, amount) {
     ? `${value} base units of the fee token`
     : formatAmount(value, decimals, nativeSymbol)
   throw new WdkCliError(
-    `Nothing was sent: the network fee is ${show(fee)}, above the limit of ${show(BigInt(transferMaxFee))} on ${network}.`,
+    `Nothing was sent: the network fee is ${show(fee)}, above the limit of ${show(limit)} on ${network}.`,
     ErrorCode.TRANSACTION_FAILED,
     `Try again when the network is less busy, or raise the limit: wdk config set --key transferMaxFee --value <base units> --network ${network}`
   )

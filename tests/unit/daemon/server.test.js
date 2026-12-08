@@ -61,7 +61,12 @@ jest.unstable_mockModule('../../../src/services/wdk-service.js', () => ({
     createInstance () {}
     dispose () {}
     async getAccount () { return account }
-  },
+  }
+}))
+
+const networks = await import('../../../src/config/networks.js')
+jest.unstable_mockModule('../../../src/config/networks.js', () => ({
+  ...networks,
   getSdkConfig: () => sdkConfig
 }))
 
@@ -262,11 +267,11 @@ describe('the fee limit on a send of the native coin', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
-    sdkConfig = { transferMaxFee: 5000 }
+    sdkConfig = { transferMaxFee: 5000000000000000 }
   })
 
   it('sends when the fee is at the limit', async () => {
-    account.quoteSendTransaction.mockResolvedValue({ fee: 5000n })
+    account.quoteSendTransaction.mockResolvedValue({ fee: 5000000000000000n })
 
     const reply = await send(request)
 
@@ -275,28 +280,28 @@ describe('the fee limit on a send of the native coin', () => {
   })
 
   it('sends nothing when the fee is above the limit', async () => {
-    account.quoteSendTransaction.mockResolvedValue({ fee: 5001n })
+    account.quoteSendTransaction.mockResolvedValue({ fee: 6000000000000000n })
 
     const reply = await send(request)
 
     expect(reply).toMatchObject({ ok: false, code: 'TRANSACTION_FAILED' })
-    expect(reply.error).toContain('0.000000000000005001 ETH')
+    expect(reply.error).toMatch(/fee is 0\.0060* ETH, above the limit of 0\.0050* ETH on ethereum/)
     expect(reply.suggestion).toContain('--key transferMaxFee')
     expect(account.sendTransaction).not.toHaveBeenCalled()
   })
 
   it('names no coin for a smart account, which pays in another token', async () => {
-    sdkConfig = { transferMaxFee: 5000, paymasterToken: { address: '0xdAC17F958D2ee523a2206206994597C13D831ec7' } }
-    account.quoteSendTransaction.mockResolvedValue({ fee: 5001n })
+    sdkConfig = { transferMaxFee: 5000000000000000, paymasterToken: { address: '0xdAC17F958D2ee523a2206206994597C13D831ec7' } }
+    account.quoteSendTransaction.mockResolvedValue({ fee: 6000000000000000n })
 
     const reply = await send(request)
 
-    expect(reply.error).toContain('5001 base units of the fee token')
+    expect(reply.error).toContain('6000000000000000 base units of the fee token')
     expect(reply.error).not.toContain('ETH')
   })
 
   it('leaves the check to the wallet module when that has its own limit', async () => {
-    sdkConfig = { transferMaxFee: 5000, transactionMaxFee: 9000 }
+    sdkConfig = { transferMaxFee: 5000000000000000, transactionMaxFee: 9000 }
 
     const reply = await send(request)
 

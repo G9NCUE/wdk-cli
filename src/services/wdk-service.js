@@ -14,11 +14,9 @@
 
 import WDK from '@tetherto/wdk'
 import chalk from 'chalk'
-import { getNetworkConfig, parseModuleName } from '../config/networks.js'
+import { getNetworkConfig, parseModuleName, getSdkConfig } from '../config/networks.js'
 import { walletsFile } from '../config/wdk-config.js'
 import { getAllModules, getInstalledVersion, isRegisteredModule } from './module-service.js'
-import { configService } from './config-service.js'
-import { CONFIG_DEFAULTS } from '../config/constants.js'
 import { WdkCliError, ErrorCode, isNetworkError } from '../errors/index.js'
 
 /** @typedef {typeof import('@tetherto/wdk-wallet').default} WalletManagerCtor */
@@ -85,16 +83,6 @@ async function loadWalletManager (moduleSpec) {
     }
     throw err
   }
-}
-
-/**
- * Returns the configuration a network's wallet module is created with.
- *
- * @param {string} network - The network name.
- * @returns {Record<string, any>} The module configuration.
- */
-export function getSdkConfig (network) {
-  return configService.get(`networks.${network}`) || CONFIG_DEFAULTS.networks?.[network] || {}
 }
 
 /**

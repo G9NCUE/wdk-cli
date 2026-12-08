@@ -16,6 +16,7 @@ import { configService } from '../services/config-service.js'
 import { getCustomModules } from '../services/module-service.js'
 import { getOverrides, getOverride, isDisabled, setEnabled, clearOverride, hasOwn, getOwn } from '../services/override-service.js'
 import { WdkCliError, ErrorCode } from '../errors/index.js'
+import { CONFIG_DEFAULTS } from './constants.js'
 import { walletsFile } from './wdk-config.js'
 import { getNativeToken } from '../services/token-service.js'
 
@@ -310,6 +311,19 @@ export function getChainId (name) {
     configService.get(`customNetworks.${name}.chainId`)
   )
   return getOwn(walletsFile.networks, name)?.chainId ?? customChainId ?? `wdk:${name}`
+}
+
+/**
+ * Returns the config a network's wallet module runs with: the user's, or the
+ * built-in one when their saved config predates the network.
+ *
+ * @param {string} network - Network name.
+ * @returns {Record<string, unknown>} The wallet module config.
+ */
+export function getSdkConfig (network) {
+  return /** @type {Record<string, unknown>} */ (
+    configService.get(`networks.${network}`) || CONFIG_DEFAULTS.networks[network] || {}
+  )
 }
 
 /**
