@@ -14,11 +14,9 @@
 
 import WDK from '@tetherto/wdk'
 import chalk from 'chalk'
-import { getNetworkConfig, parseModuleName } from '../config/networks.js'
+import { getNetworkConfig, parseModuleName, getSdkConfig } from '../config/networks.js'
 import { walletsFile } from '../config/wdk-config.js'
 import { getAllModules, getInstalledVersion, isRegisteredModule } from './module-service.js'
-import { configService } from './config-service.js'
-import { CONFIG_DEFAULTS } from '../config/constants.js'
 import { WdkCliError, ErrorCode, isNetworkError } from '../errors/index.js'
 
 /** @typedef {typeof import('@tetherto/wdk-wallet').default} WalletManagerCtor */
@@ -130,11 +128,7 @@ export class WdkService {
     const networkConfig = getNetworkConfig(network)
     const WalletManager = await loadWalletManager(networkConfig.module)
 
-    const networkDefaults = CONFIG_DEFAULTS.networks || {}
-    const fromService = configService.get(`networks.${network}`)
-    const sdkConfig = fromService || networkDefaults[network] || {}
-
-    this.wdk.registerWallet(network, WalletManager, sdkConfig)
+    this.wdk.registerWallet(network, WalletManager, getSdkConfig(network))
     this.registeredNetworks.add(network)
   }
 
