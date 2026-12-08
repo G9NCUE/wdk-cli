@@ -235,8 +235,8 @@ function unlockForm (wallet, error, minutes) {
   const options = SESSION_MINUTES
     .map((m) => `<option value="${m}"${m === minutes ? ' selected' : ''}>${duration(m)}</option>`)
     .join('')
-  return `<h1>Unlock <strong>${wallet}</strong>?</h1>
-<p>An AI app connected to your WDK wallet is asking. Until the wallet locks again, the app can send funds and sign with it.</p>
+  return `<h1>Unlock wallet?</h1>
+<p>An AI app is asking to unlock your WDK wallet <strong>${wallet}</strong>. Until the wallet locks again, the app can send funds and sign with it.</p>
 <form method="post">
 ${error ? `<p id="error">${error}</p>` : ''}
 <label for="passphrase">Passphrase</label>
@@ -288,7 +288,6 @@ body { max-width: 26rem; margin: 10vh auto 0; padding: 0 1.25rem 2rem }
 .logo .tether { fill: light-dark(#171717, #F2F1EF) }
 main { padding: 1.5rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface) }
 h1 { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere }
-h1 strong { color: var(--accent) }
 p { color: var(--secondary) }
 p strong { color: var(--text) }
 p:last-child { margin-bottom: 0 }
