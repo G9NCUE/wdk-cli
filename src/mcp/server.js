@@ -12,8 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { randomUUID } from 'node:crypto'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { ErrorCode as McpErrorCode } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { APP_VERSION } from '../config/constants.js'
 import { WdkCliError, ErrorCode } from '../errors/index.js'
@@ -30,6 +32,7 @@ import { listTokens, getToken } from '../actions/token.js'
 import { listMethods, listAllMethods } from '../actions/method.js'
 import { resolveTokenIdentifier, toBaseUnits } from '../services/token-service.js'
 import { confirmMessage, confirmMethod, confirmSend, confirmSwap } from './confirm-page.js'
+import { PAGE_TIMEOUT_MS } from './page.js'
 import { requestUnlock } from './unlock-page.js'
 
 /** @typedef {{ content: { type: 'text', text: string }[], isError?: boolean }} ToolResult */
@@ -67,6 +70,34 @@ function errorResult (error) {
  */
 function jsonResult (data) {
   return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] }
+}
+
+/**
+ * Shows the user a link through the AI app, with MCP's URL elicitation, when
+ * the app can do that. The app asks them before it opens the link.
+ *
+ * @param {import('@modelcontextprotocol/sdk/server/index.js').Server} server - The MCP server.
+ * @param {string} url - The link.
+ * @param {string} message - What the link is for, in words for the user.
+ * @param {Promise<void>} closed - Settles once the link no longer leads anywhere.
+ * @returns {ReturnType<import('./page.js').ShowLink>} What came of it.
+ */
+export async function sendLink (server, url, message, closed) {
+  if (!server.getClientCapabilities()?.elicitation?.url) return 'unavailable'
+
+  const elicitationId = randomUUID()
+  let action
+  try {
+    ({ action } = await server.elicitInput({ mode: 'url', elicitationId, url, message }, { timeout: PAGE_TIMEOUT_MS }))
+  } catch (error) {
+    // No answer for as long as the page lasts: the user is not there. Anything else: the app could not show it.
+    return /** @type {{ code?: number }} */ (error).code === McpErrorCode.RequestTimeout ? 'dismissed' : 'unavailable'
+  }
+  if (action !== 'accept') return action === 'decline' ? 'declined' : 'dismissed'
+
+  // Lets the app take its prompt down once the page has closed.
+  closed.then(server.createElicitationCompletionNotifier(elicitationId)).catch(() => {})
+  return 'shown'
 }
 
 /**
@@ -141,7 +172,7 @@ export async function startMcpServer () {
     },
     async ({ wallet }, { signal }) => {
       try {
-        return jsonResult(await requestUnlock(wallet, signal))
+        return jsonResult(await requestUnlock(wallet, signal, (...args) => sendLink(server.server, ...args)))
       } catch (e) {
         return errorResult(e)
       }

@@ -19,6 +19,8 @@ import { askUser, forgetAnswer } from './page.js'
 
 /** Session lengths offered to the user, in minutes. Deliberately no unlimited option. */
 const SESSION_MINUTES = [5, 15, 30, 60, 240]
+/** How many wrong passphrases one page takes. Its link may have left this machine's browser, so it must not serve for guessing. */
+const MAX_WRONG_PASSPHRASES = 5
 
 /** @type {Promise<void> | undefined} */
 let daemonStart
@@ -37,13 +39,15 @@ let daemonStart
  *
  * @param {string} [wallet] - The wallet name (defaults to the default wallet).
  * @param {AbortSignal} [signal] - Aborted when the client gives up on the call.
+ * @param {(url: string, message: string, closed: Promise<void>) => ReturnType<import('./page.js').ShowLink>} [sendLink] - Shows the user a link through the AI app. The page is of no use without the passphrase, so its link can go that way.
  * @returns {Promise<UnlockResult>} Whether the wallet is unlocked, or that the user has yet to answer.
  * @throws {WdkCliError} MISSING_CONFIG when no wallet is given and there is no default.
  * @throws {WdkCliError} KEY_NOT_FOUND when the wallet does not exist.
  * @throws {WdkCliError} USER_DECLINED when the user declines.
  * @throws {WdkCliError} WALLET_LOCKED when no browser could be opened to ask them.
+ * @throws {WdkCliError} WRONG_PASSPHRASE when the page was given too many wrong ones.
  */
-export async function requestUnlock (wallet, signal) {
+export async function requestUnlock (wallet, signal, sendLink) {
   const name = wallet || configService.getDefaultWallet()
   const key = `unlock ${name}`
   try {
@@ -54,13 +58,29 @@ export async function requestUnlock (wallet, signal) {
     if (error.code !== ErrorCode.WALLET_NOT_UNLOCKED) throw error
   }
 
+  let wrong = 0
   const reply = await askUser({
     key,
     prepare: async () => unlockForm(name),
-    submit: (fields) => unlock(name, fields),
+    submit: async (fields) => {
+      const outcome = await unlock(name, fields)
+      if (outcome.isWrong && ++wrong >= MAX_WRONG_PASSPHRASES) {
+        throw new WdkCliError(
+          `Too many wrong passphrases for '${name}'.`,
+          ErrorCode.WRONG_PASSPHRASE,
+          'Do not ask again unless the user tells you to.'
+        )
+      }
+      return outcome
+    },
+    showLink: sendLink && ((url, closed) => sendLink(
+      url,
+      `Open this page to unlock your WDK wallet '${name}'. You type your passphrase there, and the AI app never sees it.`,
+      closed
+    )),
     undo: () => daemonClient.lockWallet(name),
     cancelledHtml: '<h1>Wallet not unlocked</h1><p>You can close this tab.</p>',
-    failedHtml: () => '<h1>Wallet not unlocked</h1><p>Something went wrong. The AI app has the details.</p>',
+    failedHtml: (error) => `<h1>Wallet not unlocked</h1><p>${/** @type {WdkCliError} */ (error).code === ErrorCode.WRONG_PASSPHRASE ? 'Too many wrong passphrases.' : 'Something went wrong.'} The AI app has the details.</p>`,
     declined: new WdkCliError(
       `The user declined to unlock '${name}'.`,
       ErrorCode.USER_DECLINED,
@@ -87,7 +107,7 @@ export async function requestUnlock (wallet, signal) {
  *
  * @param {string} wallet - The wallet name.
  * @param {URLSearchParams} fields - The submitted form.
- * @returns {Promise<{ html: string, status?: number, answer?: number }>} The session length in minutes, or the form again.
+ * @returns {Promise<{ html: string, status?: number, answer?: number, isWrong?: boolean }>} The session length in minutes, or the form again.
  */
 async function unlock (wallet, fields) {
   const minutes = Number(fields.get('minutes'))
@@ -97,7 +117,7 @@ async function unlock (wallet, fields) {
     await daemonClient.unlockWallet(wallet, fields.get('passphrase'), minutes)
   } catch (error) {
     if (error.code !== ErrorCode.WRONG_PASSPHRASE) throw error
-    return { html: unlockForm(wallet, 'Incorrect passphrase. Try again.', minutes) }
+    return { html: unlockForm(wallet, 'Incorrect passphrase. Try again.', minutes), isWrong: true }
   }
   return {
     html: `<h1>Wallet unlocked</h1><p><strong>${wallet}</strong> locks again in ${duration(minutes)}. You can close this tab.</p>`,

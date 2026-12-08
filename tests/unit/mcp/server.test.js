@@ -24,7 +24,7 @@ jest.unstable_mockModule('../../../src/mcp/confirm-page.js', () => ({
   confirmSend: asked, confirmSwap: asked, confirmMessage: asked, confirmMethod: asked
 }))
 
-const { startMcpServer } = await import('../../../src/mcp/server.js')
+const { startMcpServer, sendLink } = await import('../../../src/mcp/server.js')
 const client = new Client({ name: 'wdk-cli-tests', version: '1.0.0' })
 
 beforeAll(async () => {
@@ -41,4 +41,73 @@ it.each([
 ])('%s asks the user', async (name, args) => {
   const result = await client.callTool({ name, arguments: { network: 'ethereum', ...args } })
   expect(JSON.parse(result.content[0].text)).toEqual({ success: false, status: 'waiting' })
+})
+
+describe('sendLink', () => {
+  const URL = 'http://127.0.0.1:1234/page'
+
+  /**
+   * @param {Record<string, unknown>} [elicitation] - What the app says it can show.
+   * @param {() => Promise<{ action: string }>} [answer] - How the app answers.
+   * @returns {any} A stand-in for the MCP server.
+   */
+  function appThat (elicitation, answer = async () => ({ action: 'accept' })) {
+    const done = jest.fn(async () => {})
+    return {
+      done,
+      getClientCapabilities: () => ({ elicitation }),
+      elicitInput: jest.fn(answer),
+      createElicitationCompletionNotifier: jest.fn(() => done)
+    }
+  }
+
+  it.each([
+    ['cannot ask the user anything', undefined],
+    ['can only show a form', { form: {} }],
+    ['says nothing of how it asks, which means a form', {}]
+  ])('sends nothing to an app that %s', async (_case, elicitation) => {
+    const app = appThat(elicitation)
+
+    await expect(sendLink(app, URL, 'Open it', Promise.resolve())).resolves.toBe('unavailable')
+    expect(app.elicitInput).not.toHaveBeenCalled()
+  })
+
+  it('sends the link and what it is for, and says when the page has closed', async () => {
+    const app = appThat({ url: {} })
+    let close
+    const closed = new Promise((resolve) => { close = resolve })
+
+    await expect(sendLink(app, URL, 'Open it', closed)).resolves.toBe('shown')
+
+    const [params] = app.elicitInput.mock.calls[0]
+    expect(params).toEqual({ mode: 'url', url: URL, message: 'Open it', elicitationId: expect.any(String) })
+    expect(app.createElicitationCompletionNotifier).toHaveBeenCalledWith(params.elicitationId)
+    expect(app.done).not.toHaveBeenCalled()
+    close()
+    await closed
+    await new Promise(setImmediate)
+    expect(app.done).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['decline', 'declined'],
+    ['cancel', 'dismissed']
+  ])('reports a user who answers %s as %s', async (action, outcome) => {
+    const app = appThat({ url: {} }, async () => ({ action }))
+
+    await expect(sendLink(app, URL, 'Open it', Promise.resolve())).resolves.toBe(outcome)
+    expect(app.createElicitationCompletionNotifier).not.toHaveBeenCalled()
+  })
+
+  it('takes an app that never answers for a user who is not there', async () => {
+    const app = appThat({ url: {} }, async () => { throw Object.assign(new Error('Request timed out'), { code: -32001 }) })
+
+    await expect(sendLink(app, URL, 'Open it', Promise.resolve())).resolves.toBe('dismissed')
+  })
+
+  it('falls back when the app fails to show the link', async () => {
+    const app = appThat({ url: {} }, async () => { throw Object.assign(new Error('Invalid params'), { code: -32602 }) })
+
+    await expect(sendLink(app, URL, 'Open it', Promise.resolve())).resolves.toBe('unavailable')
+  })
 })
