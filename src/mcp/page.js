@@ -21,7 +21,7 @@ import { LOGO } from './logo.js'
 
 const HOST = '127.0.0.1'
 /** How long a page waits for the user. */
-const PAGE_TIMEOUT_MS = 3 * 60 * 1000
+export const PAGE_TIMEOUT_MS = 3 * 60 * 1000
 /** How long one tool call waits for the user. MCP clients commonly drop a call after 60 seconds. */
 const CALL_WAIT_MS = 45 * 1000
 /** How long an answer is kept for the next call, when no call was waiting for it. */
@@ -49,6 +49,14 @@ const BROWSER_COMMANDS = {
  * @property {(error: Error, isCommitted: boolean) => string} failedHtml - Shown when submitting failed for good.
  * @property {string} declined - What to report when the user cancels.
  * @property {Error} unreachable - Reported when no browser could be opened.
+ * @property {ShowLink} [showLink] - Hands the page's link to the user some other way than opening their browser from here, which is then only what is done when this cannot. Only for a page whose link is no use without something the user alone knows.
+ */
+
+/**
+ * @callback ShowLink
+ * @param {string} url - The page's address.
+ * @param {Promise<void>} closed - Settles once the page has closed.
+ * @returns {Promise<'shown' | 'declined' | 'dismissed' | 'unavailable'>} Whether the user agreed to open it, refused, looked away, or could not be shown it at all.
  */
 
 /**
@@ -79,8 +87,8 @@ const unreported = new Map()
 
 /**
  * Asks the user something on a one-time page in their own browser, and waits for
- * them a while. The page's address and what they type there stay between the
- * browser and this process.
+ * them a while. What they type there stays between the browser and this
+ * process, and so does the page's address unless the question hands it out.
  *
  * @template T
  * @param {Question<T>} question - What to ask.
@@ -183,6 +191,13 @@ async function servePage (question, page) {
       return true
     }
 
+    /** Ends the page on the user's refusal. Too late once committed: the page then shows how it ends. */
+    function decline () {
+      if (ending || page.isCommitted) return
+      ending = { status: 200, html: question.cancelledHtml }
+      reject(new WdkCliError(question.declined, ErrorCode.USER_DECLINED, 'Do not ask again unless the user tells you to.'))
+    }
+
     /** @param {URLSearchParams} fields */
     async function submit (fields) {
       try {
@@ -224,11 +239,7 @@ async function servePage (question, page) {
       if (form === null) return
       const fields = new URLSearchParams(form)
       if (fields.get('action') === 'cancel') {
-        // Too late once committed: show how it ends.
-        if (!ending && !page.isCommitted) {
-          ending = { status: 200, html: question.cancelledHtml }
-          reject(new WdkCliError(question.declined, ErrorCode.USER_DECLINED, 'Do not ask again unless the user tells you to.'))
-        }
+        decline()
       } else {
         // One at a time: a form sent twice finds the page ended by the first.
         while (page.running) await page.running
@@ -241,13 +252,24 @@ async function servePage (question, page) {
     server.listen(0, HOST, () => {
       origin = `http://${HOST}:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`
       // The command can also end with an error later, such as when the browser closes.
-      openBrowser(origin + path, () => { if (!isSeen) reject(question.unreachable) })
+      const open = () => openBrowser(origin + path, () => { if (!isSeen) reject(question.unreachable) })
+      if (!question.showLink) return open()
+      question.showLink(origin + path, closed).then((outcome) => {
+        // The page may have closed while the user was being asked.
+        if (ending) return
+        if (outcome === 'unavailable') open()
+        else if (outcome === 'declined') decline()
+        else if (outcome === 'dismissed') resolve(undefined)
+        // The time they took to agree was not time spent on the page.
+        else restartTimer()
+      }, reject)
     })
     restartTimer()
     // Nothing here may keep the process alive once the MCP client is gone.
     server.unref()
   })
 
+  const closed = result.then(() => {}, () => {})
   return result.finally(() => {
     // A form can still be on its way. It must not be carried out any more.
     ending ??= CLOSED

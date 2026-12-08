@@ -296,7 +296,7 @@ describe('requestUnlock', () => {
       await expect(first).resolves.toEqual({
         wallet: 'main',
         unlocked: false,
-        message: 'The user has not answered yet. Ask them to finish on the page in their browser, then call unlock_wallet again. If they closed the page, they can run in a terminal: wdk wallet unlock --name main'
+        message: 'The user has not answered yet. Ask them to finish on the page in their browser, which their AI app may first ask them to open, then call unlock_wallet again. If they closed the page, they can run in a terminal: wdk wallet unlock --name main'
       })
 
       const second = ask()
@@ -357,7 +357,7 @@ describe('requestUnlock', () => {
       await expect(last).resolves.toEqual({
         wallet: 'main',
         unlocked: false,
-        message: 'The user did not answer in time, so the page has closed. If they still want to unlock the wallet, call unlock_wallet again to open a new one.'
+        message: 'The user did not answer, so the page has closed. If they still want to unlock the wallet, call unlock_wallet again to open a new one.'
       })
     })
 
@@ -380,5 +380,106 @@ describe('requestUnlock', () => {
       await letPageOpen()
       expect(spawn).toHaveBeenCalledTimes(2)
     })
+  })
+})
+
+describe('requestUnlock with an AI app that can show links', () => {
+  /**
+   * @param {string} outcome - What comes of showing the link.
+   * @returns {{ sendLink: jest.Mock, shown: Promise<string> }} The stand-in, and the link once it was sent.
+   */
+  function appAnswering (outcome) {
+    let show
+    const shown = new Promise((resolve) => { show = resolve })
+    return { shown, sendLink: jest.fn(async (url) => { show(url); return outcome }) }
+  }
+
+  it('sends the link through the app and leaves the browser to it', async () => {
+    const { sendLink, shown } = appAnswering('shown')
+    const result = requestUnlock('main', undefined, sendLink)
+
+    const url = await shown
+    expect(sendLink).toHaveBeenCalledWith(url, expect.stringContaining("'main'"), expect.any(Promise))
+    await visit(url, { passphrase: 'secret', minutes: '15' })
+
+    await expect(result).resolves.toEqual({ wallet: 'main', unlocked: true, minutes: 15 })
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it('opens the browser itself when the app cannot show a link', async () => {
+    const { sendLink, shown } = appAnswering('unavailable')
+    const result = requestUnlock('main', undefined, sendLink)
+
+    expect(await opened).toBe(await shown)
+    await visit(await opened, { passphrase: 'secret', minutes: '15' })
+    await expect(result).resolves.toMatchObject({ unlocked: true })
+  })
+
+  it('takes a refusal in the app for a refusal', async () => {
+    const { sendLink, shown } = appAnswering('declined')
+
+    await expect(requestUnlock('main', undefined, sendLink)).rejects.toMatchObject({ code: ErrorCode.USER_DECLINED })
+    await expect(visit(await shown)).rejects.toThrow()
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it('closes the page when the user looks away from the app, without calling it a refusal', async () => {
+    const { sendLink, shown } = appAnswering('dismissed')
+
+    const result = await requestUnlock('main', undefined, sendLink)
+
+    expect(result).toMatchObject({ unlocked: false, message: expect.stringContaining('the page has closed') })
+    await expect(visit(await shown)).rejects.toThrow()
+    expect(spawn).not.toHaveBeenCalled()
+  })
+})
+
+describe('requestUnlock with an AI app that is slow to answer', () => {
+  /** @type {string} */
+  let url
+  /** @type {(outcome: string) => void} */
+  let answer
+
+  beforeEach(async () => {
+    jest.useFakeTimers()
+    let show
+    const shown = new Promise((resolve) => { show = resolve })
+    const sendLink = (link) => { show(link); return new Promise((resolve) => { answer = resolve }) }
+    requestUnlock('main', undefined, sendLink).catch(() => {})
+    url = await shown
+  })
+
+  it('gives the user the full time on the page, after the time they took to agree to open it', async () => {
+    await jest.advanceTimersByTimeAsync(170_000)
+    answer('shown')
+    await jest.advanceTimersByTimeAsync(170_000)
+
+    expect((await visit(url, { passphrase: 'secret', minutes: '15' })).body).toContain('Wallet unlocked')
+  })
+
+  it('opens no browser on a page that closed before the app gave up', async () => {
+    await jest.advanceTimersByTimeAsync(180_000)
+    answer('unavailable')
+    await jest.advanceTimersByTimeAsync(0)
+
+    expect(spawn).not.toHaveBeenCalled()
+  })
+})
+
+describe('wrong passphrases', () => {
+  it('closes the page after five, so that its link does not serve for guessing', async () => {
+    daemonClient.unlockWallet.mockRejectedValue(new WdkCliError('wrong', ErrorCode.WRONG_PASSPHRASE))
+    const result = ask()
+    const url = await opened
+
+    for (let i = 0; i < 4; i++) {
+      expect((await visit(url, { passphrase: 'guess', minutes: '15' })).body).toContain('Incorrect passphrase')
+    }
+    const last = await visit(url, { passphrase: 'guess', minutes: '15' })
+
+    expect(last.body).toContain('Too many wrong passphrases')
+    await expect(result).rejects.toMatchObject({ code: ErrorCode.WRONG_PASSPHRASE })
+    await expect(visit(url, { passphrase: 'secret', minutes: '15' })).rejects.toThrow()
+    expect(daemonClient.unlockWallet).toHaveBeenCalledTimes(5)
   })
 })
