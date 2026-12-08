@@ -19,7 +19,7 @@ import { configService } from '../services/config-service.js'
 import { KeyService } from '../services/key-service.js'
 import { askUser } from './page.js'
 
-/** The shortest passphrase the page takes. In a terminal the choice is the user's alone; here nobody is watching the AI app that asked. */
+/** The shortest passphrase the page takes. A wallet made here is one an AI app will ask to unlock, on a page that takes several guesses. */
 const MIN_PASSPHRASE_LENGTH = 8
 
 /**
@@ -73,9 +73,15 @@ export async function requestCreate (name, signal) {
 
       const seedPhrase = keys.generate()
       await keys.store(seedPhrase, passphrase, name)
-      const isDefault = !configService.getDefaultWallet()
-      if (isDefault) configService.setDefaultWallet(name)
-      return { html: createdPage(name, seedPhrase), answer: { isDefault } }
+      // The wallet exists from here on, so nothing may keep its seed phrase from the user.
+      let isDefault = false
+      try {
+        if (!configService.getDefaultWallet()) {
+          configService.setDefaultWallet(name)
+          isDefault = true
+        }
+      } catch {}
+      return { html: createdPage(name, seedPhrase), answer: isDefault }
     },
     keepAnswer: true,
     cancelledHtml: '<h1>Wallet not created</h1><p>You can close this tab.</p>',
@@ -93,11 +99,13 @@ export async function requestCreate (name, signal) {
   }, signal)
 
   if (reply.status === 'answered') {
+    // An answer kept from an earlier call says nothing of a wallet deleted since.
+    if (reply.isLate && !await keys.hasKey(name)) return requestCreate(name, signal)
     return {
       wallet: name,
       created: true,
-      ...reply.answer,
-      message: 'The user has the seed phrase: never ask for it. The wallet is locked. Call unlock_wallet when you need it.'
+      isDefault: reply.answer,
+      message: `The seed phrase was shown to the user on the page: never ask for it. If they did not write it down, they can run in a terminal: wdk wallet export --name ${name}. The wallet is locked. Call unlock_wallet when you need it.`
     }
   }
   return {

@@ -22,6 +22,7 @@ import { ErrorCode } from '../../../src/errors/index.js'
 const stored = new Map()
 /** @type {string | undefined} */
 let defaultWallet
+let failDefault = false
 const spawn = jest.fn()
 
 jest.unstable_mockModule('../../../src/security/keyring.js', () => ({
@@ -33,7 +34,10 @@ jest.unstable_mockModule('../../../src/security/keyring.js', () => ({
 jest.unstable_mockModule('../../../src/services/config-service.js', () => ({
   configService: {
     getDefaultWallet: () => defaultWallet,
-    setDefaultWallet: (name) => { defaultWallet = name }
+    setDefaultWallet: (name) => {
+      if (failDefault) throw new Error('EACCES')
+      defaultWallet = name
+    }
   }
 }))
 jest.unstable_mockModule('node:child_process', () => ({ spawn }))
@@ -49,6 +53,7 @@ beforeEach(() => {
   jest.resetAllMocks()
   stored.clear()
   defaultWallet = undefined
+  failDefault = false
   opened = new Promise((resolve) => {
     spawn.mockImplementation((_command, args) => {
       resolve(args.at(-1))
@@ -59,23 +64,22 @@ beforeEach(() => {
 
 // A page outlives the test that opened it: one left open would fail the tests after it.
 afterEach(async () => {
+  jest.useRealTimers()
   for (const [, args] of spawn.mock.calls) await visit(args.at(-1), { action: 'cancel' }).catch(() => {})
 })
 
 /**
- * Sends a request to the page. Uses `node:http` because `fetch` does not let a
- * caller set `Host`.
+ * Sends a request to the page, as a browser on it would.
  *
  * @param {string} url - The page's URL.
  * @param {Record<string, string>} [form] - Form fields to POST; omit for a GET.
- * @param {Record<string, string>} [headers] - Headers overriding what a browser on the page sends.
  * @returns {Promise<{ status: number, body: string }>} The response.
  */
-function visit (url, form, headers) {
+function visit (url, form) {
   return new Promise((resolve, reject) => {
     const req = request(url, {
       method: form ? 'POST' : 'GET',
-      headers: { ...(form ? { Origin: new URL(url).origin } : {}), ...headers }
+      headers: form ? { Origin: new URL(url).origin } : {}
     }, async (res) => resolve({ status: res.statusCode, body: await text(res) }))
     req.on('error', reject)
     req.end(form && new URLSearchParams(form).toString())
@@ -126,11 +130,12 @@ describe('requestCreate', () => {
     expect(body).toContain(seedPhrase.split(' ').map((word) => `<li>${word}</li>`).join(''))
 
     // All of it, so that neither the words nor the passphrase can be in it.
+    expect(defaultWallet).toBe('trip')
     await expect(result).resolves.toEqual({
       wallet: 'trip',
       created: true,
       isDefault: true,
-      message: 'The user has the seed phrase: never ask for it. The wallet is locked. Call unlock_wallet when you need it.'
+      message: 'The seed phrase was shown to the user on the page: never ask for it. If they did not write it down, they can run in a terminal: wdk wallet export --name trip. The wallet is locked. Call unlock_wallet when you need it.'
     })
   })
 
@@ -143,9 +148,18 @@ describe('requestCreate', () => {
     expect(defaultWallet).toBe('main')
   })
 
+  it('still shows the seed phrase when the wallet cannot be made the default', async () => {
+    failDefault = true
+    const result = ask('trip')
+    const { body } = await visit(await opened, GOOD)
+
+    expect(body).toContain(`<li>${stored.get('trip').seedPhrase.split(' ')[0]}</li>`)
+    await expect(result).resolves.toMatchObject({ created: true, isDefault: false })
+  })
+
   it.each([
     ['is short', { passphrase: 'seven77', confirm: 'seven77' }, 'Use at least 8 characters.'],
-    ['is empty', { passphrase: '', confirm: '' }, 'Use at least 8 characters.'],
+    ['is missing', {}, 'Use at least 8 characters.'],
     ['was typed differently the second time', { passphrase: 'long enough', confirm: 'long enougH' }, 'The two passphrases are not the same.']
   ])('asks again, and creates nothing, when the passphrase %s', async (_case, fields, message) => {
     const result = ask('trip')
@@ -200,10 +214,26 @@ describe('requestCreate', () => {
     await expect(first).resolves.toMatchObject({ created: false, message: expect.stringContaining('has not finished yet') })
 
     await visit(url, GOOD)
-    jest.useRealTimers()
 
     await expect(requestCreate('trip')).resolves.toMatchObject({ created: true, isDefault: true })
     expect(spawn).toHaveBeenCalledTimes(1)
     await expect(requestCreate('trip')).rejects.toMatchObject({ code: ErrorCode.WALLET_EXISTS })
+  })
+
+  it('asks again, rather than report a wallet that was deleted since the user made it', async () => {
+    jest.useFakeTimers()
+    const first = ask('trip')
+    const url = await opened
+    await jest.advanceTimersByTimeAsync(45_000)
+    await first
+    await visit(url, GOOD)
+    stored.clear()
+
+    const again = new Promise((resolve) => { spawn.mockImplementation((_command, args) => { resolve(args.at(-1)); return Object.assign(new EventEmitter(), { unref: () => {} }) }) })
+    const second = ask('trip')
+
+    expect((await visit(await again)).body).toContain('Create wallet?')
+    await visit(await again, { action: 'cancel' })
+    await expect(second).rejects.toMatchObject({ code: ErrorCode.USER_DECLINED })
   })
 })

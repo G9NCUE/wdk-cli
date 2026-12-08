@@ -49,7 +49,7 @@ See the [WDK CLI documentation](https://docs.wdk.tether.io/cli/).
 **wdk-mcp** (MCP Server):
 - Thin client — no crypto, no keys, except while `create_wallet` makes a new wallet: it then generates and encrypts the seed as the CLI does
 - Exposes structured wallet tools to AI agents via [Model Context Protocol](https://modelcontextprotocol.io/)
-- Routes all operations through the daemon
+- Routes all other operations through the daemon
 - `unlock_wallet` opens a page on `127.0.0.1` in the user's browser. The passphrase goes from that page to the daemon, never through the AI app
 - `create_wallet` opens such a page too. The user chooses the passphrase and reads the seed phrase there, and neither goes through the AI app
 
@@ -795,7 +795,7 @@ wdk wallet create --name default --words 24
 wdk wallet unlock --name default --ttl 30
 ```
 
-Over MCP you can skip both commands: the agent calls `create_wallet` and `unlock_wallet`, and you do the rest in your browser. That needs a browser on the machine running `wdk-mcp`.
+Over MCP you can skip both commands: the agent calls `create_wallet`, which makes a wallet with 12 words, and `unlock_wallet`, and you do the rest in your browser. That needs a browser on the machine running `wdk-mcp`.
 
 An agent with a shell is not contained: while a wallet is unlocked, it can spend from it and sign with it. Over MCP, the user approves each time, unless `WDK_MCP_CONFIRM` is `off`. See [Trust model](#trust-model).
 

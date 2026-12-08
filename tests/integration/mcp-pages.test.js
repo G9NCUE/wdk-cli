@@ -108,7 +108,6 @@ itOnPosix('creates a wallet from the browser without the client seeing a secret'
   const call = client.callTool({ name: 'create_wallet', arguments: { name: 'w2' } })
   const url = await openedUrl()
 
-  expect(await submit(url, { passphrase: 'a new passphrase', confirm: 'another one' })).toContain('not the same')
   const page = await submit(url, { passphrase: 'a new passphrase', confirm: 'a new passphrase' })
   const words = [...page.matchAll(/<li>(\w+)<\/li>/g)].map(([, word]) => word)
   expect(words).toHaveLength(12)
@@ -118,7 +117,7 @@ itOnPosix('creates a wallet from the browser without the client seeing a secret'
     wallet: 'w2',
     created: true,
     isDefault: false,
-    message: 'The user has the seed phrase: never ask for it. The wallet is locked. Call unlock_wallet when you need it.'
+    message: 'The seed phrase was shown to the user on the page: never ask for it. If they did not write it down, they can run in a terminal: wdk wallet export --name w2. The wallet is locked. Call unlock_wallet when you need it.'
   })
 
   const { wallets } = await cli.json(['wallet', 'list'])
