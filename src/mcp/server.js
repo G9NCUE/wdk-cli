@@ -90,8 +90,10 @@ export async function sendLink (server, url, message, closed) {
   try {
     ({ action } = await server.elicitInput({ mode: 'url', elicitationId, url, message }, { timeout: PAGE_TIMEOUT_MS }))
   } catch (error) {
-    // No answer for as long as the page lasts: the user is not there. Anything else: the app could not show it.
-    return /** @type {{ code?: number }} */ (error).code === McpErrorCode.RequestTimeout ? 'dismissed' : 'unavailable'
+    // An app that refuses the request cannot show links after all. Any other failure,
+    // such as no answer or a lost connection, may come after the user saw the link.
+    const { code } = /** @type {{ code?: number }} */ (error)
+    return code === McpErrorCode.InvalidParams || code === McpErrorCode.MethodNotFound ? 'unavailable' : 'dismissed'
   }
   if (action !== 'accept') return action === 'decline' ? 'declined' : 'dismissed'
 

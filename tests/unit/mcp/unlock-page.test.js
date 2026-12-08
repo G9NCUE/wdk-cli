@@ -312,7 +312,7 @@ describe('requestUnlock', () => {
       await expect(first).resolves.toEqual({
         wallet: 'main',
         unlocked: false,
-        message: 'The user has not answered yet. Ask them to finish on the page in their browser, then call unlock_wallet again. If they closed the page, they can run in a terminal: wdk wallet unlock --name main'
+        message: 'The user has not answered yet. Ask them to finish on the page in their browser, which their AI app may first ask them to open, then call unlock_wallet again. If they closed the page, they can run in a terminal: wdk wallet unlock --name main'
       })
 
       const second = ask()
@@ -373,7 +373,7 @@ describe('requestUnlock', () => {
       await expect(last).resolves.toEqual({
         wallet: 'main',
         unlocked: false,
-        message: 'The user did not answer in time, so the page has closed. If they still want to unlock the wallet, call unlock_wallet again to open a new one.'
+        message: 'The user did not answer, so the page has closed. If they still want to unlock the wallet, call unlock_wallet again to open a new one.'
       })
     })
 
@@ -444,8 +444,40 @@ describe('requestUnlock with an AI app that can show links', () => {
 
     const result = await requestUnlock('main', undefined, sendLink)
 
-    expect(result).toMatchObject({ unlocked: false, message: expect.stringContaining('call unlock_wallet again') })
+    expect(result).toMatchObject({ unlocked: false, message: expect.stringContaining('the page has closed') })
     await expect(visit(await shown)).rejects.toThrow()
+    expect(spawn).not.toHaveBeenCalled()
+  })
+})
+
+describe('requestUnlock with an AI app that is slow to answer', () => {
+  /** @type {string} */
+  let url
+  /** @type {(outcome: string) => void} */
+  let answer
+
+  beforeEach(async () => {
+    jest.useFakeTimers()
+    let show
+    const shown = new Promise((resolve) => { show = resolve })
+    const sendLink = (link) => { show(link); return new Promise((resolve) => { answer = resolve }) }
+    requestUnlock('main', undefined, sendLink).catch(() => {})
+    url = await shown
+  })
+
+  it('gives the user the full time on the page, after the time they took to agree to open it', async () => {
+    await jest.advanceTimersByTimeAsync(170_000)
+    answer('shown')
+    await jest.advanceTimersByTimeAsync(170_000)
+
+    expect((await visit(url, { passphrase: 'secret', minutes: '15' })).body).toContain('Wallet unlocked')
+  })
+
+  it('opens no browser on a page that closed before the app gave up', async () => {
+    await jest.advanceTimersByTimeAsync(180_000)
+    answer('unavailable')
+    await jest.advanceTimersByTimeAsync(0)
+
     expect(spawn).not.toHaveBeenCalled()
   })
 })

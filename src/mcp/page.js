@@ -255,9 +255,14 @@ async function servePage (question, page) {
       const open = () => openBrowser(origin + path, () => { if (!isSeen) reject(question.unreachable) })
       if (!question.showLink) return open()
       question.showLink(origin + path, closed).then((outcome) => {
+        // The page may have closed while the user was being asked.
+        // The page may have closed while the user was being asked.
+        if (ending) return
         if (outcome === 'unavailable') open()
         else if (outcome === 'declined') decline()
         else if (outcome === 'dismissed') resolve(undefined)
+        // The time they took to agree was not time spent on the page.
+        else restartTimer()
       }, reject)
     })
     restartTimer()

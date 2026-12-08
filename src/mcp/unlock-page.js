@@ -97,8 +97,8 @@ export async function requestUnlock (wallet, signal, sendLink) {
     wallet: name,
     unlocked: false,
     message: reply.status === 'expired'
-      ? 'The user did not answer in time, so the page has closed. If they still want to unlock the wallet, call unlock_wallet again to open a new one.'
-      : `The user has not answered yet. Ask them to finish on the page in their browser, then call unlock_wallet again. If they closed the page, they can run in a terminal: wdk wallet unlock --name ${name}`
+      ? 'The user did not answer, so the page has closed. If they still want to unlock the wallet, call unlock_wallet again to open a new one.'
+      : `The user has not answered yet. Ask them to finish on the page in their browser, which their AI app may first ask them to open, then call unlock_wallet again. If they closed the page, they can run in a terminal: wdk wallet unlock --name ${name}`
   }
 }
 

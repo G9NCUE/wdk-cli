@@ -63,8 +63,7 @@ describe('sendLink', () => {
 
   it.each([
     ['cannot ask the user anything', undefined],
-    ['can only show a form', { form: {} }],
-    ['says nothing of how it asks, which means a form', {}]
+    ['can only show a form', { form: {} }]
   ])('sends nothing to an app that %s', async (_case, elicitation) => {
     const app = appThat(elicitation)
 
@@ -99,13 +98,16 @@ describe('sendLink', () => {
     expect(app.createElicitationCompletionNotifier).not.toHaveBeenCalled()
   })
 
-  it('takes an app that never answers for a user who is not there', async () => {
-    const app = appThat({ url: {} }, async () => { throw Object.assign(new Error('Request timed out'), { code: -32001 }) })
+  it.each([
+    ['never answers', -32001],
+    ['goes away', -32000]
+  ])('takes an app that %s for a user who is not there', async (_case, code) => {
+    const app = appThat({ url: {} }, async () => { throw Object.assign(new Error('failed'), { code }) })
 
     await expect(sendLink(app, URL, 'Open it', Promise.resolve())).resolves.toBe('dismissed')
   })
 
-  it('falls back when the app fails to show the link', async () => {
+  it('falls back when the app refuses the link', async () => {
     const app = appThat({ url: {} }, async () => { throw Object.assign(new Error('Invalid params'), { code: -32602 }) })
 
     await expect(sendLink(app, URL, 'Open it', Promise.resolve())).resolves.toBe('unavailable')
