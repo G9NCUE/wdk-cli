@@ -28,7 +28,7 @@ import { previewSwap, executeSwap } from '../actions/swap.js'
 import { createRampUrl } from '../actions/ramp.js'
 import { listTokens, getToken } from '../actions/token.js'
 import { listMethods, listAllMethods, callMethod } from '../actions/method.js'
-import { resolveTokenIdentifier, toBaseUnits } from '../services/token-service.js'
+import { getTokenByName, resolveTokenIdentifier, toBaseUnits } from '../services/token-service.js'
 
 /** @typedef {{ content: { type: 'text', text: string }[], isError?: boolean }} ToolResult */
 
@@ -60,11 +60,14 @@ function errorResult (error) {
  * The token a tool was given, or nothing for the network's own coin. AI models
  * tend to write "native" where they are told to leave the token out for it.
  *
+ * @param {string} [network] - The network name.
  * @param {string} [token] - The token as the AI app wrote it.
  * @returns {string | undefined} The token name, or undefined for the native coin.
  */
-function namedToken (token) {
-  return token?.toLowerCase() === 'native' ? undefined : token
+function namedToken (network, token) {
+  const isNativeWord = token?.trim().toLowerCase() === 'native'
+  // A token someone registered under that very name stays what it is.
+  return isNativeWord && !(network && getTokenByName(network, 'native')) ? undefined : token
 }
 
 /**
@@ -178,7 +181,7 @@ export async function startMcpServer () {
         token: z
           .string()
           .optional()
-          .describe('Registered token (e.g. usdt), omit for native. Use the token tool to list available ones.'),
+          .describe('Registered token (e.g. usdt), omit for native. Use list_tokens to see the available ones.'),
         index: z.number().optional().default(0).describe('Account index (default: 0)'),
         testnet: z
           .boolean()
@@ -190,7 +193,7 @@ export async function startMcpServer () {
     },
     async ({ network, token, index, testnet, wallet }) => {
       try {
-        token = namedToken(token)
+        token = namedToken(network, token)
         if (network) {
           let tokenArg
           if (token) {
@@ -300,7 +303,7 @@ export async function startMcpServer () {
         token: z
           .string()
           .optional()
-          .describe('Registered token (e.g. usdt), omit for native. Use the token tool to list available ones.'),
+          .describe('Registered token (e.g. usdt), omit for native. Use list_tokens to see the available ones.'),
         index: z.number().optional().default(0).describe('Account index (default: 0)'),
         dryRun: z
           .boolean()
@@ -312,7 +315,7 @@ export async function startMcpServer () {
     },
     async ({ to, amount, baseUnits, network, token, index, dryRun, wallet }) => {
       try {
-        token = namedToken(token)
+        token = namedToken(network, token)
         let tokenArg
         if (token) {
           const resolved = resolveTokenIdentifier(network, token)

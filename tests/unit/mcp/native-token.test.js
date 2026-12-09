@@ -15,6 +15,12 @@
 import { jest } from '@jest/globals'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+// The built-in tokens, whatever the developer's own configuration holds.
+process.env.XDG_CONFIG_HOME = mkdtempSync(join(tmpdir(), 'wdk-native-token-'))
 
 const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
 const getBalance = jest.fn(async () => ({ balance: '0' }))
@@ -24,6 +30,13 @@ jest.unstable_mockModule('@modelcontextprotocol/sdk/server/stdio.js', () => ({ S
 jest.unstable_mockModule('../../../src/actions/balance.js', () => ({ getBalance, getAllBalances: jest.fn() }))
 jest.unstable_mockModule('../../../src/actions/send.js', () => ({ previewSend, executeSend: jest.fn() }))
 
+let isRegistered = false
+const tokens = await import('../../../src/services/token-service.js')
+jest.unstable_mockModule('../../../src/services/token-service.js', () => ({
+  ...tokens,
+  getTokenByName: (network, token) => isRegistered && token === 'native' ? {} : tokens.getTokenByName(network, token)
+}))
+
 const { startMcpServer } = await import('../../../src/mcp/server.js')
 const client = new Client({ name: 'wdk-cli-tests', version: '1.0.0' })
 
@@ -32,11 +45,14 @@ beforeAll(async () => {
   await client.connect(clientSide)
 })
 
-beforeEach(() => jest.clearAllMocks())
+beforeEach(() => {
+  jest.clearAllMocks()
+  isRegistered = false
+})
 
 describe('a token written as "native"', () => {
-  it.each(['native', 'Native'])('is the network\'s own coin for get_balance: %s', async (token) => {
-    const result = await client.callTool({ name: 'get_balance', arguments: { network: 'sepolia', token } })
+  it('is the network\'s own coin for get_balance, whatever its capitals and spaces', async () => {
+    const result = await client.callTool({ name: 'get_balance', arguments: { network: 'sepolia', token: ' Native' } })
 
     expect(result.isError).toBeFalsy()
     expect(getBalance).toHaveBeenCalledWith(expect.objectContaining({ network: 'sepolia', token: undefined }))
@@ -49,9 +65,13 @@ describe('a token written as "native"', () => {
     expect(previewSend).toHaveBeenCalledWith(expect.objectContaining({ token: undefined, amount: '500000000000000000' }))
   })
 
-  it('leaves a token that is not registered an error', async () => {
-    const result = await client.callTool({ name: 'get_balance', arguments: { network: 'sepolia', token: 'nativ' } })
 
+  it('is left as written when a token is registered under that name', async () => {
+    isRegistered = true
+
+    const result = await client.callTool({ name: 'get_balance', arguments: { network: 'sepolia', token: 'native' } })
+
+    // Looked up as a token, which the real registry here does not have.
     expect(JSON.parse(result.content[0].text)).toMatchObject({ code: 'TOKEN_NOT_SUPPORTED' })
     expect(getBalance).not.toHaveBeenCalled()
   })
