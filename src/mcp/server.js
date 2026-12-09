@@ -57,6 +57,17 @@ function errorResult (error) {
 }
 
 /**
+ * The token a tool was given, or nothing for the network's own coin. AI models
+ * tend to write "native" where they are told to leave the token out for it.
+ *
+ * @param {string} [token] - The token as the AI app wrote it.
+ * @returns {string | undefined} The token name, or undefined for the native coin.
+ */
+function namedToken (token) {
+  return token?.toLowerCase() === 'native' ? undefined : token
+}
+
+/**
  * @param {unknown} data
  * @returns {ToolResult}
  */
@@ -179,6 +190,7 @@ export async function startMcpServer () {
     },
     async ({ network, token, index, testnet, wallet }) => {
       try {
+        token = namedToken(token)
         if (network) {
           let tokenArg
           if (token) {
@@ -300,6 +312,7 @@ export async function startMcpServer () {
     },
     async ({ to, amount, baseUnits, network, token, index, dryRun, wallet }) => {
       try {
+        token = namedToken(token)
         let tokenArg
         if (token) {
           const resolved = resolveTokenIdentifier(network, token)
